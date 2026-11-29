@@ -156,6 +156,33 @@ function lineWrap(ctx: CanvasRenderingContext2D, text: string, max: number, limi
   if (row && lines.length < limit) lines.push(row);
   return lines;
 }
+const ABILITY_FONT = "PokemonGill,Arial,sans-serif";
+/** Ability text keeps its normal size for two lines; longer text takes a third, slightly smaller line so it is never cut off. */
+const ABILITY_STEPS = [{ lines: 2, scale: 1 }, { lines: 3, scale: 0.8 }, { lines: 3, scale: 0.72 }, { lines: 3, scale: 0.65 }] as const;
+function fitAbility(ctx: CanvasRenderingContext2D, text: string, max: number, size: number, lineHeight: number) {
+  for (const step of ABILITY_STEPS) {
+    ctx.font = `400 ${size * step.scale}px ${ABILITY_FONT}`;
+    const lines = lineWrap(ctx, text, max, step.lines + 1);
+    if (lines.length <= step.lines || step === ABILITY_STEPS[ABILITY_STEPS.length - 1])
+      return { lines: lines.slice(0, step.lines), size: size * step.scale, lineHeight: lineHeight * step.scale };
+  }
+  return { lines: [] as string[], size, lineHeight };
+}
+function drawAbilityLines(ctx: CanvasRenderingContext2D, fit: ReturnType<typeof fitAbility>, x: number, y: number, outlined = false) {
+  ctx.save();
+  ctx.font = `400 ${fit.size}px ${ABILITY_FONT}`;
+  fit.lines.forEach((line, index) => {
+    if (outlined) ctx.strokeText(line, x, y + index * fit.lineHeight);
+    ctx.fillText(line, x, y + index * fit.lineHeight);
+  });
+  ctx.restore();
+}
+function drawAbilityText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, size: number, lineHeight: number, outlined = false) {
+  ctx.save();
+  const fit = fitAbility(ctx, text, max, size, lineHeight);
+  ctx.restore();
+  drawAbilityLines(ctx, fit, x, y, outlined);
+}
 function drawCenteredFlavor(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -637,7 +664,7 @@ async function renderXyBlackWhitePokemon(ctx: CanvasRenderingContext2D, card: Po
     ctx.fillText(card.abilityName, 245, 601);
     ctx.fillStyle = ink;
     ctx.font = "400 24px PokemonGill,Arial,sans-serif";
-    wrap(ctx, card.abilityText, 100, 635, 545, 27, 2);
+    drawAbilityText(ctx, card.abilityText, 100, 635, 545, 24, 27);
     firstY = regularMoves.length > 1 ? 702 : 745;
   }
   const gap = card.abilityName ? 102 : 128;
@@ -781,11 +808,7 @@ async function renderXyBlackWhiteExPokemon(ctx: CanvasRenderingContext2D, card: 
     ctx.fillText(card.abilityName, 245, abilityY + 31);
     ctx.fillStyle = ink;
     ctx.font = "400 24px PokemonGill,Arial,sans-serif";
-    for (const [index, line] of lineWrap(ctx, card.abilityText, 545, 2).entries()) {
-      const lineY = abilityY + 66 + index * 27;
-      if (fullArt) ctx.strokeText(line, 100, lineY);
-      ctx.fillText(line, 100, lineY);
-    }
+    drawAbilityText(ctx, card.abilityText, 100, abilityY + 66, 545, 24, 27, fullArt);
     ctx.restore();
     firstY = mega ? (regularMoves.length > 1 ? 782 : 810) : regularMoves.length > 1 ? 708 : 755;
   }
@@ -922,7 +945,7 @@ async function renderLegacyPokemon(ctx: CanvasRenderingContext2D, card: PokemonC
     ctx.fillText(card.abilityName, 64 + badgeWidth + 10, 589);
     ctx.fillStyle = ink;
     ctx.font = "400 24px PokemonGill,Arial,sans-serif";
-    wrap(ctx, card.abilityText, 98, 624, 548, 27, 2);
+    drawAbilityText(ctx, card.abilityText, 98, 624, 548, 24, 27);
     firstY = moves.length > 1 ? 706 : 755;
   }
   const gap = card.abilityName ? 96 : 137;
@@ -1002,7 +1025,7 @@ async function renderSunMoonPokemon(ctx: CanvasRenderingContext2D, card: Pokemon
     ctx.fillText(card.abilityName, 240, 586);
     ctx.fillStyle = bodyInk;
     ctx.font = "400 18px PokemonGill,Arial,sans-serif";
-    wrap(ctx, card.abilityText, 59, 617, 625, 21, 2);
+    drawAbilityText(ctx, card.abilityText, 59, 617, 625, 18, 21);
   }
 
   const moveY = card.abilityName ? 704 : card.move2Name ? 650 : 730;
@@ -1132,11 +1155,7 @@ async function renderSunMoonGxPokemon(ctx: CanvasRenderingContext2D, card: Pokem
     ctx.fillText(card.abilityName, 240, 568 + blockShift);
     ctx.fillStyle = ink;
     ctx.font = "400 18px PokemonGill,Arial,sans-serif";
-    for (const [index, line] of lineWrap(ctx, card.abilityText, 625, 2).entries()) {
-      const y = 600 + blockShift + index * 21;
-      if (outlineRegularAttackText) ctx.strokeText(line, 59, y);
-      ctx.fillText(line, 59, y);
-    }
+    drawAbilityText(ctx, card.abilityText, 59, 600 + blockShift, 625, 18, 21, outlineRegularAttackText);
     ctx.restore();
   }
 
@@ -1403,11 +1422,10 @@ export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard
   }
   if (card.abilityName) {
     ctx.save();
-    ctx.font = "400 28px PokemonGill,Arial,sans-serif";
-    const abilityLines = lineWrap(ctx, card.abilityText, 630, 2);
+    const abilityFit = fitAbility(ctx, card.abilityText, 630, 28, 30);
     ctx.restore();
     // Full art with a single attack: sit the ability close to the attack so the art stays visible.
-    const abilityShift = fullArt && !card.move2Name ? fullArtAbilityShift(735, 568, 596, 30, abilityLines.length) : 0;
+    const abilityShift = fullArt && !card.move2Name ? fullArtAbilityShift(735, 568, 596, abilityFit.lineHeight, abilityFit.lines.length) : 0;
     ctx.drawImage(await image("/pokemon-card-creator/icons/ability-sword-and-shield.webp"), 54, 536 + abilityShift, 183, 39);
     ctx.save();
     if (fullArt) {
@@ -1420,12 +1438,7 @@ export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard
     if (fullArt) ctx.strokeText(card.abilityName, 245, 568 + abilityShift);
     ctx.fillText(card.abilityName, 245, 568 + abilityShift);
     ctx.fillStyle = ink;
-    ctx.font = "400 28px PokemonGill,Arial,sans-serif";
-    for (const [index, line] of abilityLines.entries()) {
-      const y = 596 + abilityShift + index * 30;
-      if (fullArt) ctx.strokeText(line, 58, y);
-      ctx.fillText(line, 58, y);
-    }
+    drawAbilityLines(ctx, abilityFit, 58, 596 + abilityShift, fullArt);
     ctx.restore();
   }
   ctx.fillStyle = ink;
@@ -1479,11 +1492,10 @@ async function drawScarletAbilityAndMoves(ctx: CanvasRenderingContext2D, card: P
     hasSecond = Boolean(card.move2Name);
   if (hasAbility) {
     ctx.save();
-    ctx.font = "400 28px PokemonGill,Arial,sans-serif";
-    const abilityLines = lineWrap(ctx, card.abilityText, 628, 2);
+    const abilityFit = fitAbility(ctx, card.abilityText, 628, 28, 30);
     ctx.restore();
     // Full art with a single attack: sit the ability close to the attack so the art stays visible.
-    const abilityShift = outline && !hasSecond ? fullArtAbilityShift(735, 585, 624, 30, abilityLines.length) : 0;
+    const abilityShift = outline && !hasSecond ? fullArtAbilityShift(735, 585, 624, abilityFit.lineHeight, abilityFit.lines.length) : 0;
     ctx.drawImage(await image("/pokemon-card-creator/icons/ability-scarlet-violet.webp"), 54, 553 + abilityShift, 183, 39);
     ctx.save();
     if (outline) {
@@ -1496,12 +1508,7 @@ async function drawScarletAbilityAndMoves(ctx: CanvasRenderingContext2D, card: P
     if (outline) ctx.strokeText(card.abilityName, 245, 585 + abilityShift);
     ctx.fillText(card.abilityName, 245, 585 + abilityShift);
     ctx.fillStyle = ink;
-    ctx.font = "400 28px PokemonGill,Arial,sans-serif";
-    for (const [index, line] of abilityLines.entries()) {
-      const y = 624 + abilityShift + index * 30;
-      if (outline) ctx.strokeText(line, 59, y);
-      ctx.fillText(line, 59, y);
-    }
+    drawAbilityLines(ctx, abilityFit, 59, 624 + abilityShift, outline);
     ctx.restore();
   }
   const moveY = hasAbility ? (hasSecond ? 690 : 735) : hasSecond ? 650 : 710,
