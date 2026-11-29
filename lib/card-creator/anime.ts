@@ -23,6 +23,8 @@ const STAR_SIZE = 28, STAR_TOP = 483;
 const STAR_GAP = 3;
 /** Horizontal centre of the star row: the card's centre, where a level 1 star sits. */
 const STAR_CENTER_X = DESIGN_WIDTH / 2;
+/** Horizontal band the stars must stay inside: the attribute symbol starts at x=344, the frame border ends near x=12. */
+const STAR_BAND_LEFT = 14, STAR_BAND_RIGHT = 340;
 const MARKER_BOXES: Readonly<Record<LinkArrowKey, DesignBox>> = {
   'up-left': [0, 0, 43, 43], 'up': [161.5, 0, 97, 24], 'up-right': [378, 0, 43, 43],
   'left': [0, 182, 24, 97], 'right': [397, 182, 24, 97],
@@ -36,9 +38,16 @@ const MARKER_BOXES: Readonly<Record<LinkArrowKey, DesignBox>> = {
  */
 export function animeStarPositions(level: number): number[] {
   const count = Math.min(Math.max(Math.trunc(level), 0), 12);
-  const pitch = STAR_SIZE + STAR_GAP;
-  const first = STAR_CENTER_X - STAR_SIZE / 2 - ((count - 1) * pitch) / 2;
-  return Array.from({ length: count }, (_, index) => first + index * pitch);
+  if (count === 0) return [];
+  let pitch = STAR_SIZE + STAR_GAP;
+  let width = STAR_SIZE + (count - 1) * pitch;
+  // Safe band: clear of the attribute symbol on the right and the card border on the left.
+  const bandWidth = STAR_BAND_RIGHT - STAR_BAND_LEFT;
+  // Very long rows (11-12) tighten the spacing (a slight overlap, as on the real cards) to fit the band.
+  if (width > bandWidth) { width = bandWidth; pitch = count > 1 ? (width - STAR_SIZE) / (count - 1) : pitch; }
+  // Stay centred on the card; only slide left as far as needed to clear the symbol.
+  const left = Math.max(Math.min(STAR_CENTER_X - width / 2, STAR_BAND_RIGHT - width), STAR_BAND_LEFT);
+  return Array.from({ length: count }, (_, index) => left + index * pitch);
 }
 
 function image(images: Images, asset: Asset): HTMLImageElement {
