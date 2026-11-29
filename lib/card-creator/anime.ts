@@ -16,28 +16,29 @@ const SYMBOL_MONSTER: DesignBox = [344, 477, 40, 40];
 const SYMBOL_BACKROW: DesignBox = [190, 517, 40, 40];
 const ATK_BOX: DesignBox = [53, 527, 124, 66];
 const DEF_BOX: DesignBox = [244, 527, 124, 66];
-const STAT_FONT_SIZE = 46;
+const STAT_FONT_SIZE = 46; // matches the YGOPro anime layout
+const STAT_MAX_WIDTH_RATIO = 1;
 const STAR_SIZE = 28, STAR_TOP = 483;
-const STAR_STYLES = [
-  { from: 1, to: 10, left: 36, maxWidth: 284 },
-  { from: 11, to: 11, left: 21, maxWidth: 312 },
-  { from: 12, to: 12, left: 14, maxWidth: 320 },
-] as const;
+/** Extra design-space pixels between neighbouring stars so they no longer touch. */
+const STAR_GAP = 3;
+/** Horizontal centre of the star row: the card's centre, where a level 1 star sits. */
+const STAR_CENTER_X = DESIGN_WIDTH / 2;
 const MARKER_BOXES: Readonly<Record<LinkArrowKey, DesignBox>> = {
   'up-left': [0, 0, 43, 43], 'up': [161.5, 0, 97, 24], 'up-right': [378, 0, 43, 43],
   'left': [0, 182, 24, 97], 'right': [397, 182, 24, 97],
   'down-left': [0, 418, 43, 43], 'down': [161.5, 437, 97, 24], 'down-right': [378, 418, 43, 43],
 };
 
-/** Star x positions (design space) for a level. Stars run right to left and may overlap slightly, as on anime cards. */
+/**
+ * Left x positions (design space) of the stars for a level, left to right.
+ * A single star is centred on the card (as on the anime Kuriboh card); more stars expand outwards
+ * symmetrically from that centre, separated by STAR_GAP.
+ */
 export function animeStarPositions(level: number): number[] {
   const count = Math.min(Math.max(Math.trunc(level), 0), 12);
-  const style = STAR_STYLES.find(item => count >= item.from && count <= item.to);
-  if (!style) return [];
-  const widest = STAR_STYLES[2];
-  const spacing = (widest.maxWidth - 12 * STAR_SIZE) / 12;
-  const start = style.left + style.maxWidth - (STAR_SIZE + spacing);
-  return Array.from({ length: count }, (_, index) => start - index * (STAR_SIZE + spacing));
+  const pitch = STAR_SIZE + STAR_GAP;
+  const first = STAR_CENTER_X - STAR_SIZE / 2 - ((count - 1) * pitch) / 2;
+  return Array.from({ length: count }, (_, index) => first + index * pitch);
 }
 
 function image(images: Images, asset: Asset): HTMLImageElement {
@@ -49,10 +50,11 @@ function image(images: Images, asset: Asset): HTMLImageElement {
 function drawStat(ctx: CanvasRenderingContext2D, text: string, box: readonly [number, number, number, number], fonts: CardFonts, startSize: number): void {
   if (!text) return;
   const [x, y, width, height] = box;
-  const style = fontStyle('attack', fonts);
+  // The anime card maker draws stats in YGODIY-Chinese at weight 600 (browser-synthesised bold over a 400 face).
+  const style = fonts.stat ? { family: `"${fonts.stat}", serif`, prefix: '600 ' } : fontStyle('attack', fonts);
   for (let size = Math.round(startSize); size >= 20; size--) {
     ctx.font = `${style.prefix}${size}px ${style.family}`;
-    if (ctx.measureText(text).width <= width) break;
+    if (ctx.measureText(text).width <= width * STAT_MAX_WIDTH_RATIO) break;
   }
   ctx.fillStyle = '#14100b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x + width / 2, y + height / 2);

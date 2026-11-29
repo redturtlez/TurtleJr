@@ -1,5 +1,13 @@
 import type { FieldId } from './model';
-export type CardFonts = Partial<Record<'name' | 'lore' | 'effect' | 'type' | 'footer', string>>;
+export type CardFonts = Partial<Record<'name' | 'lore' | 'effect' | 'type' | 'footer' | 'stat', string>>;
+/** Anime ATK/DEF digits. Large (includes CJK glyphs), so it is fetched only when an anime card is shown. */
+export async function loadAnimeStatFont(prefix: string): Promise<{family:string;face:FontFace}> {
+  const family=`CardBundled${prefix}stat`;
+  const face=new FontFace(family,`url(${JSON.stringify('/card-creator/fonts/yugioh-anime.ttf')})`,{weight:'400',style:'normal'});
+  await face.load();
+  document.fonts.add(face);
+  return {family,face};
+}
 const bundled = [
   { url:'/card-creator/fonts/matrix-regular-small-caps.ttf', role:'name', weight:'400', style:'normal' },
   { url:'/card-creator/fonts/stone-serif-italic.ttf', role:'lore', weight:'400', style:'italic' },

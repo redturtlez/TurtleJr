@@ -192,7 +192,19 @@ export default function PokemonEditor() {
       <div className={styles.workspace}>
         <section className={styles.controls} aria-label="Pokémon card settings">
           <AdvancedToggle checked={advanced} onChange={setAdvanced} classes={shared} />
-          <EditorSection number="01" title="Card & artwork" classes={shared} />
+          <EditorSection number="01" title="Artwork" classes={shared} />
+          <ArtworkControls
+            card={card}
+            set={set}
+            art={art}
+            choose={choose}
+            removeArt={() => {
+              current.current?.close();
+              current.current = null;
+              setArt(null);
+            }}
+          />
+          <EditorSection number="02" title="Card" classes={shared} />
           <div className={styles.field}>
             <label htmlFor="pk-supertype">Card family</label>
             <select id="pk-supertype" value={card.supertype} onChange={(e) => set("supertype", e.target.value as PokemonCard["supertype"])}>
@@ -462,53 +474,14 @@ export default function PokemonEditor() {
                   <EvolutionArtworkControls card={card} art={evolutionArt} set={set} choose={chooseEvolution} remove={removeEvolution} />
                 </>
               )}
-              <div className={styles.upload}>
-                <label htmlFor="pk-art">Choose artwork</label>
-                <input
-                  id="pk-art"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => {
-                    void choose(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-                <p>PNG, JPEG or WebP · up to 10 MB and 16 megapixels.</p>
-                {art && (
-                  <>
-                    <div className={styles.field}>
-                      <label htmlFor="pk-x">Horizontal crop</label>
-                      <input id="pk-x" type="range" min="0" max="1" step=".01" value={card.artX} onChange={(e) => set("artX", Number(e.target.value))} />
-                    </div>
-                    <div className={styles.field}>
-                      <label htmlFor="pk-y">Vertical crop</label>
-                      <input id="pk-y" type="range" min="0" max="1" step=".01" value={card.artY} onChange={(e) => set("artY", Number(e.target.value))} />
-                    </div>
-                    <div className={styles.field}>
-                      <label htmlFor="pk-zoom">Zoom</label>
-                      <input id="pk-zoom" type="range" min="1" max="4" step=".01" value={card.artZoom} onChange={(e) => set("artZoom", Number(e.target.value))} />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        current.current?.close();
-                        current.current = null;
-                        setArt(null);
-                      }}
-                    >
-                      Remove artwork
-                    </button>
-                  </>
-                )}
-              </div>
-              <EditorSection number="02" title="Ability & attacks" classes={shared} />
+              <EditorSection number="03" title="Ability & attacks" classes={shared} />
               {text("abilityName", "Ability name")}
               {text("abilityText", "Ability text", true)}
               <MoveFields number={1} card={card} set={set} />
               <MoveFields number={2} card={card} set={set} />
               {isGxStage(card.stage) && <GxMoveFields card={card} set={set} />}
               {card.stage === "vstar" && <VstarPowerFields card={card} set={set} />}
-              <EditorSection number="03" title="Card details" classes={shared} />
+              <EditorSection number="04" title="Card details" classes={shared} />
               <div className={styles.row}>
                 <TypeSelect label="Weakness" value={card.weakness} onChange={(v) => set("weakness", v)} />
                 {text("weaknessAmount", "Weakness modifier")}
@@ -562,14 +535,7 @@ export default function PokemonEditor() {
             <NonPokemonControls
               card={card}
               set={set}
-              art={art}
-              choose={choose}
               advanced={advanced}
-              removeArt={() => {
-                current.current?.close();
-                current.current = null;
-                setArt(null);
-              }}
             />
           )}
           <AdvancedHint advanced={advanced} onChange={setAdvanced} examples="card number, set total, Pokédex info or name formatting" classes={shared} />
@@ -790,17 +756,11 @@ function EvolutionArtworkControls({
 function NonPokemonControls({
   card,
   set,
-  art,
-  choose,
-  removeArt,
   advanced,
 }: {
   advanced: boolean;
   card: PokemonCard;
   set: Setter;
-  art: ImageBitmap | null;
-  choose: (file?: File) => Promise<void>;
-  removeArt: () => void;
 }) {
   const named = card.supertype === "trainer" || card.energyCardType === "special";
   return (
@@ -902,43 +862,59 @@ function NonPokemonControls({
           </div>
         </>
       )}
-      <div className={styles.upload}>
-        <label htmlFor="pk-art">Choose artwork</label>
-        <input
-          id="pk-art"
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          onChange={(e) => {
-            void choose(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        <p>PNG, JPEG or WebP · up to 10 MB and 16 megapixels.</p>
-        {art && (
-          <>
-            <div className={styles.field}>
-              <label htmlFor="pk-x">Horizontal crop</label>
-              <input id="pk-x" type="range" min="0" max="1" step=".01" value={card.artX} onChange={(e) => set("artX", Number(e.target.value))} />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="pk-y">Vertical crop</label>
-              <input id="pk-y" type="range" min="0" max="1" step=".01" value={card.artY} onChange={(e) => set("artY", Number(e.target.value))} />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="pk-zoom">Zoom</label>
-              <input id="pk-zoom" type="range" min="1" max="4" step=".01" value={card.artZoom} onChange={(e) => set("artZoom", Number(e.target.value))} />
-            </div>
-            <button type="button" onClick={removeArt}>
-              Remove artwork
-            </button>
-          </>
-        )}
-      </div>
       {card.energyCardType !== "base" || card.supertype === "trainer" ? <CollectorFields card={card} set={set} advanced={advanced} /> : <CopyrightField card={card} set={set} />}
     </>
   );
 }
 type Setter = <K extends keyof PokemonCard>(key: K, value: PokemonCard[K]) => void;
+function ArtworkControls({
+  card,
+  set,
+  art,
+  choose,
+  removeArt,
+}: {
+  card: PokemonCard;
+  set: Setter;
+  art: ImageBitmap | null;
+  choose: (file?: File) => Promise<void>;
+  removeArt: () => void;
+}) {
+  return (
+    <div className={styles.upload}>
+      <label htmlFor="pk-art">Choose artwork</label>
+      <input
+        id="pk-art"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(e) => {
+          void choose(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      <p>PNG, JPEG or WebP · up to 10 MB and 16 megapixels.</p>
+      {art && (
+        <>
+          <div className={styles.field}>
+            <label htmlFor="pk-x">Horizontal crop</label>
+            <input id="pk-x" type="range" min="0" max="1" step=".01" value={card.artX} onChange={(e) => set("artX", Number(e.target.value))} />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="pk-y">Vertical crop</label>
+            <input id="pk-y" type="range" min="0" max="1" step=".01" value={card.artY} onChange={(e) => set("artY", Number(e.target.value))} />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="pk-zoom">Zoom</label>
+            <input id="pk-zoom" type="range" min="1" max="4" step=".01" value={card.artZoom} onChange={(e) => set("artZoom", Number(e.target.value))} />
+          </div>
+          <button type="button" onClick={removeArt}>
+            Remove artwork
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 function TypeSelect({ label, value, onChange }: { label: string; value: PokemonCard["type"]; onChange: (v: PokemonCard["type"]) => void }) {
   const id = `pk-${label.toLowerCase().replace(/\s+/g, "-")}`;
   return (

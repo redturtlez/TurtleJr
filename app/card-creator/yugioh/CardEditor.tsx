@@ -6,7 +6,7 @@ import { decodeArtwork } from '../../../lib/card-creator/artwork';
 import { loadGraphics, requiredGraphicUrls, type Images } from '../../../lib/card-creator/render';
 import { DEFAULT_SHADOW_LEVEL, DEFAULT_SHADOW_SCOPE, SHADOW_LEVELS, isShadowScope, shadowLevelLabel, type ShadowLevel, type ShadowScope } from '../../../lib/card-sheet/shadow';
 import { DIGITAL_CORNER_RADIUS_MM, exportPng, printGeometry, renderPrint, type Bleed, type CornerStyle } from '../../../lib/card-creator/print';
-import { loadBundledCardFonts, type CardFonts } from '../../../lib/card-creator/fonts';
+import { loadAnimeStatFont, loadBundledCardFonts, type CardFonts } from '../../../lib/card-creator/fonts';
 import styles from '../shared/editor-shared.module.css';
 import { liftCanvasInPlace } from '../../../lib/card-sheet/shadow-canvas';
 import { useLiftedBitmap } from '../useLiftedBitmap';
@@ -38,8 +38,10 @@ export default function CardEditor() {
   const previewArtwork=useLiftedBitmap(artwork,previewLift,liftScope==='art');
   const [advanced,setAdvanced]=useState(false);
   const [fonts,setFonts]=useState<CardFonts>({});
-  const [fontStatus,setFontStatus]=useState('Loading bundled card fonts…');
+  const [,setFontStatus]=useState('Loading bundled card fonts…');
   const [fontBusy,setFontBusy]=useState(true);
+  const [statBusy,setStatBusy]=useState(false);
+  const statFace=useRef<FontFace|null>(null);
   const [exportBusy,setExportBusy]=useState(false);
   const [exportStatus,setExportStatus]=useState('');
   const faces=useRef<FontFace[]>([]);
@@ -73,11 +75,20 @@ export default function CardEditor() {
     let cancelled=false;const token=++fontGeneration.current;
     loadBundledCardFonts(String(token)).then(loaded=>{
       if(cancelled||token!==fontGeneration.current){loaded.faces.forEach(face=>document.fonts.delete(face));return;}
-      faces.current=loaded.faces;setFonts(loaded.fonts);setFontStatus('Bundled card fonts loaded automatically.');
+      faces.current=[...loaded.faces,...(statFace.current?[statFace.current]:[])];
+      setFonts(current=>current.stat?{...loaded.fonts,stat:current.stat}:loaded.fonts);setFontStatus('Bundled card fonts loaded automatically.');
     }).catch((error:unknown)=>{if(!cancelled)setFontStatus(error instanceof Error?error.message:'Bundled fonts could not load.');})
       .finally(()=>{if(!cancelled)setFontBusy(false);});
     return()=>{cancelled=true;};
   },[]);
+  // The anime stat font is large, so it loads only once an anime card is shown.
+  useEffect(()=>{
+    if(!anime||statFace.current)return;
+    setStatBusy(true);
+    loadAnimeStatFont('anime').then(({family,face})=>{
+      statFace.current=face;faces.current=[...faces.current,face];setFonts(current=>({...current,stat:family}));
+    }).catch(()=>{/* falls back to the regular stat font */}).finally(()=>setStatBusy(false));
+  },[anime]);
   useEffect(() => {
     if (!ready || !canvas.current) return;
     try { setIssues(renderPrint(canvas.current,card,images,previewArtwork,bleed,overlay,fonts,cornerStyle)); if(previewLift>0&&liftScope==='card')liftCanvasInPlace(canvas.current,previewLift); }
@@ -141,7 +152,28 @@ export default function CardEditor() {
     <div className={styles.workspace}>
       <section className={styles.controls} aria-label="Card settings">
         <AdvancedToggle checked={advanced} onChange={setAdvanced} classes={styles} />
-        <EditorSection number="01" title="Your card" classes={styles} />
+        <EditorSection number="01" title="Artwork" classes={styles} />
+        <div className={styles.upload}>
+          <label htmlFor="card-artwork">Choose your artwork</label>
+          <input ref={upload} id="card-artwork" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="artwork-help artwork-status"
+            onChange={event=>{ void chooseArtwork(event.target.files?.[0]); event.target.value=''; }} />
+          <p id="artwork-help">PNG, JPEG or WebP · up to 10 MB and 16 megapixels. Adjust the crop after uploading.</p>
+          <p id="artwork-status" role="status">{uploading ? 'Reading artwork…' : artName || 'Your artwork stays in this browser. Nothing is uploaded.'}</p>
+          {artwork && <button type="button" onClick={clearArtwork}>Remove artwork</button>}
+          {artwork && <fieldset><legend>Artwork position</legend>
+            <p className={styles.note}>Choose which part of the image is visible. Zoom in to make room to move in both directions.</p>
+            {([{id:'artX',label:'Horizontal crop',min:0,max:1,step:0.01},
+              {id:'artY',label:'Vertical crop',min:0,max:1,step:0.01},
+              {id:'artZoom',label:'Artwork zoom',min:1,max:4,step:0.01}] as const).map(control=><div className={styles.field} key={control.id}>
+                <label htmlFor={control.id}>{control.label}: {Math.round(card[control.id]*100)}%</label>
+                <input id={control.id} type="range" min={control.min} max={control.max} step={control.step} value={card[control.id]}
+                  onChange={event=>setCard(previous=>({...previous,[control.id]:Number(event.target.value)}))} />
+              </div>)}
+            <button type="button" onClick={()=>setCard(previous=>({...previous,artX:0.5,artY:0.5,artZoom:1}))}>Reset artwork position</button>
+          </fieldset>}
+          {uploadError && <p className={styles.error} role="alert">{uploadError}</p>}
+        </div>
+        <EditorSection number="02" title="Your card" classes={styles} />
         <div className={styles.field}><label htmlFor="card-template">Card template</label>
           <select id="card-template" value={card.templateId} onChange={event=>{
             const id=event.target.value;if(isTemplateId(id))setCard(previous=>({...previous,templateId:id,monster_type:retypeMonsterType(previous.monster_type,previous.templateId,id),style:animeSupported(id)?previous.style:'tcg',
@@ -185,27 +217,6 @@ export default function CardEditor() {
             onChange={event=>{const value=rarities.find(option=>option.key===event.target.value)?.key;if(value)setCard(previous=>({...previous,rarity:value}));}}>
             {rarities.map(option=><option key={option.key} value={option.key}>{option.label}</option>)}</select>
           <p className={styles.note}>{anime ? 'Adds a foil finish to the artwork and card.' : 'Adds a foil finish to the artwork and card. Pair it with a corner sticker under Advanced options.'}</p></div>
-        <EditorSection number="02" title="Artwork" classes={styles} />
-        <div className={styles.upload}>
-          <label htmlFor="card-artwork">Choose your artwork</label>
-          <input ref={upload} id="card-artwork" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="artwork-help artwork-status"
-            onChange={event=>{ void chooseArtwork(event.target.files?.[0]); event.target.value=''; }} />
-          <p id="artwork-help">PNG, JPEG or WebP · up to 10 MB and 16 megapixels. Adjust the crop after uploading.</p>
-          <p id="artwork-status" role="status">{uploading ? 'Reading artwork…' : artName || 'Your artwork stays in this browser. Nothing is uploaded.'}</p>
-          {artwork && <button type="button" onClick={clearArtwork}>Remove artwork</button>}
-          {artwork && <fieldset><legend>Artwork position</legend>
-            <p className={styles.note}>Choose which part of the image is visible. Zoom in to make room to move in both directions.</p>
-            {([{id:'artX',label:'Horizontal crop',min:0,max:1,step:0.01},
-              {id:'artY',label:'Vertical crop',min:0,max:1,step:0.01},
-              {id:'artZoom',label:'Artwork zoom',min:1,max:4,step:0.01}] as const).map(control=><div className={styles.field} key={control.id}>
-                <label htmlFor={control.id}>{control.label}: {Math.round(card[control.id]*100)}%</label>
-                <input id={control.id} type="range" min={control.min} max={control.max} step={control.step} value={card[control.id]}
-                  onChange={event=>setCard(previous=>({...previous,[control.id]:Number(event.target.value)}))} />
-              </div>)}
-            <button type="button" onClick={()=>setCard(previous=>({...previous,artX:0.5,artY:0.5,artZoom:1}))}>Reset artwork position</button>
-          </fieldset>}
-          {uploadError && <p className={styles.error} role="alert">{uploadError}</p>}
-        </div>
         <EditorSection number="03" title="The details" classes={styles} />
         {!anime&&(selectedTemplate.cardTypes ? <div className={styles.field}><label htmlFor="card-spell-trap-type">{selectedTemplate.label} type</label>
           <select id="card-spell-trap-type" value={card.spellTrapType} onChange={event=>{
@@ -269,7 +280,7 @@ export default function CardEditor() {
         </div>
         {failure && <div role="alert" className={styles.error}><p>{failure}</p><button type="button" onClick={()=>setRetry(value=>value+1)}>Retry preview</button></div>}
         <p role="status" className={styles.previewStatus}>{Object.keys(issues).length ? 'Some text does not fit or needs correction. Check the highlighted fields.' : ready ? 'Preview is up to date.' : ''}</p>
-        <button type="button" className={styles.primary} disabled={!ready||!!failure||uploading||fontBusy||exportBusy||Object.keys(issues).length>0} onClick={()=>void download()}>{exportBusy?'Preparing image…':'Download 300 PPI PNG'}</button>
+        <button type="button" className={styles.primary} disabled={!ready||!!failure||uploading||fontBusy||statBusy||exportBusy||Object.keys(issues).length>0} onClick={()=>void download()}>{exportBusy?'Preparing image…':'Download 300 PPI PNG'}</button>
         <p className={styles.note} role="status">{exportStatus}</p>
         <details className={styles.optional}>
           <summary>Export options</summary>
@@ -309,11 +320,6 @@ export default function CardEditor() {
           {cornerStyle==='square'&&<p className={styles.note}>Print at the stated size without “fit to page.” PNG includes a 300 PPI density hint, but printer software may ignore it.</p>}
         </details>
         {advanced&&<label className={styles.checkbox}><input type="checkbox" checked={overlay} onChange={event=>setOverlay(event.target.checked)} />Show layout guides (not included in downloads)</label>}
-        {advanced&&<details className={styles.optional}><summary>Card fonts</summary>
-          <p className={styles.note} role="status">{fontBusy?'Loading fonts…':fontStatus}</p>
-          {card.templateId!=='normal' && <p className={styles.note}>{fonts.effect ? 'Card text: bundled Matrix Book.' : 'Card text is temporarily using a substitute.'}</p>}
-          <p className={styles.note}>Fonts load from this site automatically. Layout remains an approximation where the PSD used unavailable font weights or Photoshop-only rendering.</p>
-        </details>}
       </section>
     </div>
     <PreviewDock source={canvas} stage={stage} classes={styles} />
