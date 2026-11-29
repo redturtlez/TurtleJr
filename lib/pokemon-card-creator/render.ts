@@ -261,7 +261,7 @@ function repairCopyrightBand(ctx: CanvasRenderingContext2D, recipe: CopyrightRec
   ctx.putImageData(original, x, y);
 }
 /**
- * For the plain Scarlet & Violet gray border, which runs in a smooth horizontal gradient but carries a faint watermark
+ * For the Scarlet & Violet gray border (standard, ex and full-art frames alike), which runs in a smooth horizontal gradient but carries a faint watermark
  * that crosses the strip's lower edge. Blending the rows above and below (repairCopyrightBand) drags that watermark's ©
  * up into the strip as a Y-shaped smudge, so instead each column is filled from one clean row near the top, smoothed
  * sideways to drop the watermark's tall letters. The strip extends a little lower to clear the rest of the watermark.
@@ -329,7 +329,7 @@ function drawCopyright(ctx: CanvasRenderingContext2D, card: PokemonCard) {
   } else if (card.supertype === "pokemon" && card.era === "sunAndMoon") {
     repairCopyrightFromSide(ctx, recipe, 260);
     repairCopyrightBand(ctx, { x: 566, y: 1017, width: 143, height: 18, baseline: 0, fontSize: 0, textX: 0, textAlign: "left", maxWidth: 0 });
-  } else if (card.supertype === "pokemon" && card.era === "scarletAndViolet" && card.stage !== "vstar" && !isExStage(card.stage) && card.illustrationStyle !== "fullArt") repairCopyrightGrayBorder(ctx, recipe);
+  } else if (card.supertype === "pokemon" && card.era === "scarletAndViolet" && card.stage !== "vstar") repairCopyrightGrayBorder(ctx, recipe);
   else repairCopyrightBand(ctx, recipe);
   const text = card.copyrightText.trim();
   if (!text) return;
