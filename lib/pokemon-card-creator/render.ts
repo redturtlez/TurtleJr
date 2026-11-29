@@ -361,10 +361,10 @@ async function drawSetSlot(ctx: CanvasRenderingContext2D, card: PokemonCard, x: 
   return Math.min(maxWidth, ctx.measureText(text).width);
 }
 
-// Long names are condensed horizontally by up to 15% before the font size is reduced.
-export const NAME_SQUEEZE_FLOOR = 0.85;
+// Long names are condensed horizontally by up to 40% (same height) before the font size is reduced.
+export const NAME_SQUEEZE_FLOOR = 0.6;
 const NAME_MIN_SIZE = 20;
-/** Picks the largest font size whose text fits `maxWidth` after at most a 15% squeeze. Leaves ctx.font set; returns the horizontal scale to draw with. */
+/** Picks the largest font size whose text fits `maxWidth` after at most a 40% squeeze. Leaves ctx.font set; returns the horizontal scale to draw with. */
 export function fitName(ctx: CanvasRenderingContext2D, text: string, style: string, weight: string, startSize: number, maxWidth: number) {
   let size = startSize;
   while (size > NAME_MIN_SIZE) {

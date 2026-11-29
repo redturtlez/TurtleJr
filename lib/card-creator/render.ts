@@ -4,6 +4,8 @@ import { fontStyle, type CardFonts } from './fonts';
 import { drawAnime } from './anime';
 
 const CREDIT_HORIZONTAL_SCALE = 0.93;
+/** Narrowest horizontal squeeze (60%) a card name may take before its font size is reduced. */
+const NAME_SQUEEZE_FLOOR = 0.6;
 
 export type Images = Record<string, HTMLImageElement>;
 
@@ -114,7 +116,9 @@ function drawText(ctx: CanvasRenderingContext2D, field: Field, raw: string, font
     };
     // Match the PSD's near-98% horizontal scale and justified paragraph setting.
     // The credit line is condensed horizontally to resemble the printed card.
-    const textScale = multiline ? selected.horizontalScale : field.id === 'credit' ? CREDIT_HORIZONTAL_SCALE : 1;
+    // Long names are condensed horizontally (same height) before the font size is reduced.
+    const nameScale = field.id === 'name' ? Math.min(1, Math.max(NAME_SQUEEZE_FLOOR, width / Math.max(1, measure(text.replace(/\s+/g, ' '))))) : 1;
+    const textScale = multiline ? selected.horizontalScale : field.id === 'credit' ? CREDIT_HORIZONTAL_SCALE : nameScale;
     const lineWidth = width/textScale;
     let lines: string[];
     const paragraphEnds: number[] = [];

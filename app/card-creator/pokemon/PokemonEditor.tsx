@@ -734,15 +734,15 @@ function EvolutionArtworkControls({
       {art && (
         <>
           <div className={styles.field}>
-            <label htmlFor="pk-evolution-x">Horizontal crop</label>
+            <label htmlFor="pk-evolution-x">Horizontal crop: {Math.round(card.evolutionArtX * 100)}%</label>
             <input id="pk-evolution-x" type="range" min="0" max="1" step=".01" value={card.evolutionArtX} onChange={(e) => set("evolutionArtX", Number(e.target.value))} />
           </div>
           <div className={styles.field}>
-            <label htmlFor="pk-evolution-y">Vertical crop</label>
+            <label htmlFor="pk-evolution-y">Vertical crop: {Math.round(card.evolutionArtY * 100)}%</label>
             <input id="pk-evolution-y" type="range" min="0" max="1" step=".01" value={card.evolutionArtY} onChange={(e) => set("evolutionArtY", Number(e.target.value))} />
           </div>
           <div className={styles.field}>
-            <label htmlFor="pk-evolution-zoom">Zoom</label>
+            <label htmlFor="pk-evolution-zoom">Zoom: {Math.round(card.evolutionArtZoom * 100)}%</label>
             <input id="pk-evolution-zoom" type="range" min="1" max="4" step=".01" value={card.evolutionArtZoom} onChange={(e) => set("evolutionArtZoom", Number(e.target.value))} />
           </div>
           <button type="button" onClick={remove}>
@@ -896,15 +896,15 @@ function ArtworkControls({
       {art && (
         <>
           <div className={styles.field}>
-            <label htmlFor="pk-x">Horizontal crop</label>
+            <label htmlFor="pk-x">Horizontal crop: {Math.round(card.artX * 100)}%</label>
             <input id="pk-x" type="range" min="0" max="1" step=".01" value={card.artX} onChange={(e) => set("artX", Number(e.target.value))} />
           </div>
           <div className={styles.field}>
-            <label htmlFor="pk-y">Vertical crop</label>
+            <label htmlFor="pk-y">Vertical crop: {Math.round(card.artY * 100)}%</label>
             <input id="pk-y" type="range" min="0" max="1" step=".01" value={card.artY} onChange={(e) => set("artY", Number(e.target.value))} />
           </div>
           <div className={styles.field}>
-            <label htmlFor="pk-zoom">Zoom</label>
+            <label htmlFor="pk-zoom">Zoom: {Math.round(card.artZoom * 100)}%</label>
             <input id="pk-zoom" type="range" min="1" max="4" step=".01" value={card.artZoom} onChange={(e) => set("artZoom", Number(e.target.value))} />
           </div>
           <button type="button" onClick={removeArt}>
