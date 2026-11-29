@@ -260,6 +260,35 @@ function repairCopyrightBand(ctx: CanvasRenderingContext2D, recipe: CopyrightRec
   }
   ctx.putImageData(original, x, y);
 }
+/**
+ * For the plain Scarlet & Violet gray border, which runs in a smooth horizontal gradient but carries a faint watermark
+ * that crosses the strip's lower edge. Blending the rows above and below (repairCopyrightBand) drags that watermark's ©
+ * up into the strip as a Y-shaped smudge, so instead each column is filled from one clean row near the top, smoothed
+ * sideways to drop the watermark's tall letters. The strip extends a little lower to clear the rest of the watermark.
+ */
+function repairCopyrightGrayBorder(ctx: CanvasRenderingContext2D, recipe: CopyrightRecipe) {
+  const { x, y, width, height, scale } = deviceRect(ctx, recipe.x, recipe.y, recipe.width, recipe.height + 6),
+    reach = Math.max(1, Math.round(6 * scale)),
+    from = Math.max(0, x - reach),
+    original = ctx.getImageData(x, y, width, height),
+    row = ctx.getImageData(from, y + Math.max(1, Math.round(scale)), width + (x - from) + reach, 1).data,
+    edgeFade = 10 * scale,
+    bottomFade = Math.max(1, 3 * scale);
+  for (let column = 0; column < width; column++) {
+    const fill = [0, 0, 0, 0];
+    for (let offset = -reach; offset <= reach; offset++) {
+      const index = (x - from + column + offset) * 4;
+      for (let channel = 0; channel < 4; channel++) fill[channel]! += row[index + channel]! / (reach * 2 + 1);
+    }
+    const horizontal = Math.min(1, column / edgeFade, (width - 1 - column) / edgeFade);
+    for (let line = 0; line < height; line++) {
+      const mix = horizontal * Math.min(1, (height - 1 - line) / bottomFade),
+        pixel = (line * width + column) * 4;
+      for (let channel = 0; channel < 4; channel++) original.data[pixel + channel] = Math.round(original.data[pixel + channel]! * (1 - mix) + fill[channel]! * mix);
+    }
+  }
+  ctx.putImageData(original, x, y);
+}
 function repairCopyrightFromSide(ctx: CanvasRenderingContext2D, recipe: CopyrightRecipe, sourceX: number) {
   const { x, y, width, height, scale } = deviceRect(ctx, recipe.x, recipe.y, recipe.width, recipe.height);
   const deviceSourceX = deviceRect(ctx, sourceX, recipe.y, 1, 1).x;
@@ -300,7 +329,8 @@ function drawCopyright(ctx: CanvasRenderingContext2D, card: PokemonCard) {
   } else if (card.supertype === "pokemon" && card.era === "sunAndMoon") {
     repairCopyrightFromSide(ctx, recipe, 260);
     repairCopyrightBand(ctx, { x: 566, y: 1017, width: 143, height: 18, baseline: 0, fontSize: 0, textX: 0, textAlign: "left", maxWidth: 0 });
-  } else repairCopyrightBand(ctx, recipe);
+  } else if (card.supertype === "pokemon" && card.era === "scarletAndViolet" && card.stage !== "vstar" && !isExStage(card.stage) && card.illustrationStyle !== "fullArt") repairCopyrightGrayBorder(ctx, recipe);
+  else repairCopyrightBand(ctx, recipe);
   const text = card.copyrightText.trim();
   if (!text) return;
   ctx.save();

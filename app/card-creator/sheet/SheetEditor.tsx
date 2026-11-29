@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { decodeArtwork } from "../../../lib/card-creator/artwork";
-import { cloneCell, cellToJpeg, composeCell, loadYugiohBorder } from "../../../lib/card-sheet/bleed";
+import { cloneCell, cellToJpeg, composeCell } from "../../../lib/card-sheet/bleed";
 import { CARD_KINDS, DEFAULT_SHEET_BLEED, INPUT_BLEEDS, LOW_PPI_THRESHOLD, PAPERS, PRINTER_MARGIN_MM, RECOMMENDED_PPI, SHEET_BLEEDS, cellMm, cropMarkLength, cropMarks, effectivePpi, gridFor, gridGuides, jumboBleedFor, sheetLayout, trimRect, type CardKind, type InputBleed, type PaperId, type PlacedCard, type SheetBleed, type SheetLayout, type SheetMode } from "../../../lib/card-sheet/geometry";
 import { guessCard } from "../../../lib/card-sheet/detect";
 import { DEFAULT_SHADOW_LEVEL, SHADOW_LEVELS, shadowLevelLabel, type ShadowLevel } from "../../../lib/card-sheet/shadow";
@@ -264,7 +264,7 @@ export default function SheetEditor() {
   async function buildCell(file: File, kind: CardKind, bleed: InputBleed, forSheetBleed: SheetBleed = activeBleed): Promise<HTMLCanvasElement> {
     const bitmap = await decodeArtwork(file);
     try {
-      return composeCell(bitmap, kind, bleed, forSheetBleed, kind === "yugioh" ? await loadYugiohBorder().catch(() => undefined) : undefined);
+      return composeCell(bitmap, kind, bleed, forSheetBleed);
     } finally {
       bitmap.close();
     }
@@ -276,7 +276,7 @@ export default function SheetEditor() {
       const guess = guessCard(bitmap.width, bitmap.height, jumbo ? ["pokemonJumbo"] : undefined);
       const kind = jumbo ? "pokemonJumbo" : guess ? guess.kind : fallback.kind,
         bleed = guess ? guess.bleed : fallback.bleed;
-      return { id: nextId.current++, name: file.name.slice(0, 80), file, kind, bleed, pixelWidth: bitmap.width, pixelHeight: bitmap.height, guessed: Boolean(guess), rev: 0, pending: false, cell: composeCell(bitmap, kind ?? "pokemon", bleed, activeBleed, kind === "yugioh" ? await loadYugiohBorder().catch(() => undefined) : undefined) };
+      return { id: nextId.current++, name: file.name.slice(0, 80), file, kind, bleed, pixelWidth: bitmap.width, pixelHeight: bitmap.height, guessed: Boolean(guess), rev: 0, pending: false, cell: composeCell(bitmap, kind ?? "pokemon", bleed, activeBleed) };
     } finally {
       bitmap.close();
     }
@@ -561,7 +561,6 @@ export default function SheetEditor() {
                           <>
                             <option value="pokemon">Pokémon</option>
                             <option value="yugioh">Yu-Gi-Oh</option>
-                            <option value="yugiohAnime">Yu-Gi-Oh Anime</option>
                           </>
                         )}
                       </select>

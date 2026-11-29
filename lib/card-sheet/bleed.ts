@@ -1,4 +1,3 @@
-import { assets, template } from "../card-creator/model";
 import { cardFrame, cellPixels, finalBleedMm, isYugiohKind, mmToPx, modeOfKind, type CardKind, type InputBleed, type SheetBleed } from "./geometry";
 
 /**
@@ -9,7 +8,7 @@ import { cardFrame, cellPixels, finalBleedMm, isYugiohKind, mmToPx, modeOfKind, 
  * edge pixels and nothing is added to a card that already has 2 mm. A card smaller than the cell (Yu-Gi-Oh) is
  * centered, and the space beyond its 2 mm bleed is left blank. Runs entirely in the browser; nothing is uploaded.
  */
-export function composeCell(source: CanvasImageSource & { width: number; height: number }, kind: CardKind, inputBleed: InputBleed, sheetBleed: SheetBleed, yugiohBorder?: HTMLCanvasElement): HTMLCanvasElement {
+export function composeCell(source: CanvasImageSource & { width: number; height: number }, kind: CardKind, inputBleed: InputBleed, sheetBleed: SheetBleed): HTMLCanvasElement {
   const g = cellPixels(sheetBleed, modeOfKind(kind));
   const sourceWidth = source.width,
     sourceHeight = source.height;
@@ -28,7 +27,7 @@ export function composeCell(source: CanvasImageSource & { width: number; height:
     const croppedCtx = cropped.getContext("2d");
     if (!croppedCtx) throw new Error("Canvas is unavailable in this browser.");
     croppedCtx.drawImage(source, cropX, cropY, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height);
-    return composeCell(cropped, kind, finalBleedMm(kind, sheetBleed) as InputBleed, sheetBleed, yugiohBorder);
+    return composeCell(cropped, kind, finalBleedMm(kind, sheetBleed) as InputBleed, sheetBleed);
   }
 
   const frame = cardFrame(kind, inputBleed, sheetBleed);
@@ -71,67 +70,156 @@ export function composeCell(source: CanvasImageSource & { width: number; height:
   const right = g.width - x - w,
     bottom = g.height - y - h;
   let seal: (() => void) | null = null;
-  if (kind === "yugioh" && yugiohBorder) {
-    // Cards from the Yu-Gi-Oh card creator: extend the creator's own square border graphic, exactly as the creator does
-    // for its print bleed (outermost row/column stretched outward, true corner pixels). The card is drawn on top, so a
-    // rounded card's transparent corners reveal the square border corner beneath, as before it was rounded.
-    const bw = yugiohBorder.width,
-      bh = yugiohBorder.height,
-      tx = Math.floor((g.width - bw) / 2),
-      ty = Math.floor((g.height - bh) / 2),
-      tr = g.width - tx - bw,
-      tb = g.height - ty - bh;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(yugiohBorder, 0, 0, bw, 1, tx, 0, bw, ty);
-    ctx.drawImage(yugiohBorder, 0, bh - 1, bw, 1, tx, ty + bh, bw, tb);
-    ctx.drawImage(yugiohBorder, 0, 0, 1, bh, 0, ty, tx, bh);
-    ctx.drawImage(yugiohBorder, bw - 1, 0, 1, bh, tx + bw, ty, tr, bh);
-    ctx.drawImage(yugiohBorder, 0, 0, 1, 1, 0, 0, tx, ty);
-    ctx.drawImage(yugiohBorder, bw - 1, 0, 1, 1, tx + bw, 0, tr, ty);
-    ctx.drawImage(yugiohBorder, 0, bh - 1, 1, 1, 0, ty + bh, tx, tb);
-    ctx.drawImage(yugiohBorder, bw - 1, bh - 1, 1, 1, tx + bw, ty + bh, tr, tb);
-    // The border itself fills the trim area beneath the card so a rounded card's corners show it.
-    ctx.drawImage(yugiohBorder, tx, ty);
-  } else if (isYugiohKind(kind)) {
-    // Anime cards always take this path: the anime frame is the whole card, so its own edge is what gets extended.
-    // Same method as the Yu-Gi-Oh card creator: the outermost row/column of pixels is stretched outward with no
-    // smoothing, and each corner is filled from the card's own corner pixel, so the bleed is one seamless border.
+  {
+    // The card's own edge is what gets extended (Yu-Gi-Oh TCG/anime and Pokémon alike): the outermost rows/columns of
+    // pixels are stretched outward with no smoothing. Rounded cards, and every Pokémon card, continue their outline
+    // around the corners; only square-cornered Yu-Gi-Oh cards use the mitered square-corner method.
     ctx.imageSmoothingEnabled = false;
     const alphaAt = (px: number, py: number) => artCtx.getImageData(px, py, 1, 1).data[3] ?? 0;
     // A rounded (or otherwise transparent-cornered) card has see-through corner pixels and an anti-aliased outer ring.
     const rounded = alphaAt(0, 0) < 255 || alphaAt(w - 1, 0) < 255 || alphaAt(0, h - 1) < 255 || alphaAt(w - 1, h - 1) < 255;
-    if (rounded) {
-      // Sample a few pixels inside the edge and stretch only the straight part of each side, so no transparent
-      // corner pixels reach the bleed.
-      const e = Math.min(3, Math.floor(w / 2) - 1),
-        c = Math.min(mmToPx(2), Math.floor(Math.min(w, h) / 2) - 1);
+    if (rounded || !isYugiohKind(kind)) {
+      // Continue the card's own rounded outline outward. Each corner's arc radius is read from where the card turns
+      // opaque along that corner's diagonal; every bleed pixel near the corner then takes the color of the card's edge
+      // on the line from the arc's center through that pixel. Bevels and lines that run off a corner therefore carry
+      // on straight, like a picture frame, and the fill joins the card's own edge and the straight strips with no seam.
+      const data = artCtx.getImageData(0, 0, w, h).data;
+      const lim = Math.floor(Math.min(w, h) / 2) - 1,
+        e = Math.min(3, lim);
+      const alphaOf = (ax: number, ay: number) => data[(ay * w + ax) * 4 + 3] ?? 0;
+      const radiusOf = (rightSide: boolean, bottomSide: boolean) => {
+        // A Pokémon image with opaque corners (white or black behind the rounding) has no alpha to measure the arc by,
+        // so its radius is assumed (a little generous: a larger radius only samples slightly deeper into the border).
+        if (!isYugiohKind(kind) && alphaOf(rightSide ? w - 1 : 0, bottomSide ? h - 1 : 0) >= 250) return Math.min(lim, Math.round(w * 0.06));
+        for (let k = 0; k <= lim; k++) if (alphaOf(rightSide ? w - 1 - k : k, bottomSide ? h - 1 - k : k) >= 250) return Math.max(e + 2, k / (1 - Math.SQRT1_2));
+        return lim;
+      };
+      const radii = { tl: radiusOf(false, false), tr: radiusOf(true, false), bl: radiusOf(false, true), br: radiusOf(true, true) };
+      const c = Math.min(lim, Math.ceil(Math.max(radii.tl, radii.tr, radii.bl, radii.br)) + 2);
       ctx.drawImage(art, c, e, w - c * 2, 1, x + c, 0, w - c * 2, y);
       ctx.drawImage(art, c, h - e - 1, w - c * 2, 1, x + c, y + h, w - c * 2, bottom);
       ctx.drawImage(art, e, c, 1, h - c * 2, 0, y + c, x, h - c * 2);
       ctx.drawImage(art, w - e - 1, c, 1, h - c * 2, x + w, y + c, right, h - c * 2);
-      // Each corner blends smoothly between the two sides that meet there. A is the color where the horizontal strip
-      // ends and B where the vertical strip ends, so the corner joins both strips with no visible step; with the sides
-      // alike it is flat, as in the creator's own corner.
-      const px = (sx: number, sy: number) => {
-        const d = artCtx.getImageData(sx, sy, 1, 1).data;
+      // The curved rim of each corner is repainted after the card is placed (see the seal below).
+      const rims: Array<{ tile: HTMLCanvasElement; bx: number; by: number }> = [];
+      const cornerFill = (bx: number, by: number, bw: number, bh: number, rightSide: boolean, bottomSide: boolean, r: number) => {
+        if (bw <= 0 || bh <= 0) return;
+        // Color of the card at a position given in the corner's own frame (0,0 = the corner, growing inward).
+        const colorAt = (sx: number, sy: number): [number, number, number] => {
+          const ax = Math.min(w - 1, Math.max(0, Math.round(rightSide ? w - 1 - sx : sx))),
+            ay = Math.min(h - 1, Math.max(0, Math.round(bottomSide ? h - 1 - sy : sy))),
+            o = (ay * w + ax) * 4;
+          return [data[o] ?? 0, data[o + 1] ?? 0, data[o + 2] ?? 0];
+        };
+        const opaqueAt = (sx: number, sy: number) => {
+          const ax = Math.round(rightSide ? w - 1 - sx : sx),
+            ay = Math.round(bottomSide ? h - 1 - sy : sy);
+          return ax >= 0 && ay >= 0 && ax < w && ay < h && alphaOf(ax, ay) >= 250;
+        };
+        const img = ctx.createImageData(bw, bh),
+          rim = ctx.createImageData(bw, bh);
+        for (let j = 0; j < bh; j++)
+          for (let i = 0; i < bw; i++) {
+            const gx = bx + i,
+              gy = by + j,
+              lx = rightSide ? x + w - 1 - gx : gx - x,
+              ly = bottomSide ? y + h - 1 - gy : gy - y;
+            let rgb: [number, number, number];
+            if (lx < r && ly < r) {
+              // Inside the arc's quadrant: follow the ray from the arc's center out through this pixel to the card's edge.
+              const vx = lx - r,
+                vy = ly - r,
+                len = Math.hypot(vx, vy),
+                ux = len > 0 ? vx / len : -Math.SQRT1_2,
+                uy = len > 0 ? vy / len : -Math.SQRT1_2;
+              rgb = colorAt(c, e);
+              for (let d = r - e; d >= 0; d--) {
+                const sx = r + ux * d,
+                  sy = r + uy * d;
+                if (opaqueAt(sx, sy)) {
+                  rgb = colorAt(sx, sy);
+                  break;
+                }
+              }
+            } else if (lx < r) rgb = colorAt(e, ly);
+            else if (ly < r) rgb = colorAt(lx, e);
+            else rgb = colorAt(lx, ly);
+            const o = (j * bw + i) * 4;
+            img.data[o] = rgb[0];
+            img.data[o + 1] = rgb[1];
+            img.data[o + 2] = rgb[2];
+            img.data[o + 3] = 255;
+            // Card pixels along the curved edge are anti-aliased and keep a trace of whatever color they were blended
+            // against (a faint line on the arc). Mark every card pixel that is partly transparent, or within e pixels of
+            // the arc, to be repainted from the bleed's own sample, which is the card's color just inside that rim.
+            if (lx >= 0 && ly >= 0 && lx < r && ly < r && (alphaOf(rightSide ? w - 1 - lx : lx, bottomSide ? h - 1 - ly : ly) < 250 || Math.hypot(lx - r, ly - r) >= r - e)) {
+              rim.data[o] = rgb[0];
+              rim.data[o + 1] = rgb[1];
+              rim.data[o + 2] = rgb[2];
+              rim.data[o + 3] = 255;
+            }
+          }
+        // putImageData ignores the clip, so go through a scratch canvas: the bleed must stop at its 2 mm box.
+        const tile = document.createElement("canvas");
+        tile.width = bw;
+        tile.height = bh;
+        const tileCtx = tile.getContext("2d");
+        if (!tileCtx) throw new Error("Canvas is unavailable in this browser.");
+        tileCtx.putImageData(img, 0, 0);
+        ctx.drawImage(tile, bx, by);
+        const rimTile = document.createElement("canvas");
+        rimTile.width = bw;
+        rimTile.height = bh;
+        const rimCtx = rimTile.getContext("2d");
+        if (!rimCtx) throw new Error("Canvas is unavailable in this browser.");
+        rimCtx.putImageData(rim, 0, 0);
+        rims.push({ tile: rimTile, bx, by });
+      };
+      cornerFill(0, 0, x + c, y + c, false, false, radii.tl);
+      cornerFill(x + w - c, 0, right + c, y + c, true, false, radii.tr);
+      cornerFill(0, y + h - c, x + c, bottom + c, false, true, radii.bl);
+      cornerFill(x + w - c, y + h - c, right + c, bottom + c, true, true, radii.br);
+      // The card's own outermost few pixels are anti-aliased and differ from the bleed, which leaves a visible seam.
+      // Once the card is placed, repaint that thin ring from the same sample the bleed uses (about 0.25 mm, inside the trim tolerance).
+      seal = () => {
+        ctx.drawImage(art, c, e, w - c * 2, 1, x + c, y, w - c * 2, e);
+        ctx.drawImage(art, c, h - e - 1, w - c * 2, 1, x + c, y + h - e, w - c * 2, e);
+        ctx.drawImage(art, e, c, 1, h - c * 2, x, y + c, e, h - c * 2);
+        ctx.drawImage(art, w - e - 1, c, 1, h - c * 2, x + w - e, y + c, e, h - c * 2);
+        for (const { tile, bx, by } of rims) ctx.drawImage(tile, bx, by);
+      };
+    } else {
+      // The card's outermost pixels often carry a thin edge line, so everything is sampled a few pixels inside the
+      // edge (as for rounded cards) and, once the card is placed, its outer ring is repainted from the same samples.
+      const e = Math.min(3, Math.floor(Math.min(w, h) / 2) - 1),
+        m = Math.min(e + 3, Math.floor(Math.min(w, h) / 2) - 1);
+      ctx.drawImage(art, m, e, w - m * 2, 1, x + m, 0, w - m * 2, y);
+      ctx.drawImage(art, m, h - e - 1, w - m * 2, 1, x + m, y + h, w - m * 2, bottom);
+      ctx.drawImage(art, e, m, 1, h - m * 2, 0, y + m, x, h - m * 2);
+      ctx.drawImage(art, w - e - 1, m, 1, h - m * 2, x + w, y + m, right, h - m * 2);
+      // Square corners are mitered like a picture frame: the top/bottom edge's color on one side of the 45° diagonal
+      // from the card's corner and the side edge's color on the other, so a bevel line that runs off the corner carries
+      // on outward. With both edges alike the corner is flat. Each block also covers the card's outer ring, and ends exactly where the straight strips begin so the two join without a line.
+      const sample = (ax: number, ay: number): [number, number, number] => {
+        const d = artCtx.getImageData(ax, ay, 1, 1).data;
         return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
       };
-      const cornerFill = (bx: number, by: number, bw: number, bh: number, rightSide: boolean, bottomSide: boolean) => {
+      const miterCorner = (bx: number, by: number, bw: number, bh: number, rightSide: boolean, bottomSide: boolean) => {
         if (bw <= 0 || bh <= 0) return;
-        const A = px(rightSide ? w - c - 1 : c, bottomSide ? h - e - 1 : e),
-          B = px(rightSide ? w - e - 1 : e, bottomSide ? h - c - 1 : c);
+        const horizontal = sample(rightSide ? w - 1 - m : m, bottomSide ? h - 1 - e : e),
+          vertical = sample(rightSide ? w - 1 - e : e, bottomSide ? h - 1 - m : m);
         const img = ctx.createImageData(bw, bh);
         for (let j = 0; j < bh; j++)
           for (let i = 0; i < bw; i++) {
-            // 0 at the outer corner, 1 at the joint with the horizontal / vertical strip.
-            const u = ((rightSide ? bw - 1 - i : i) + 0.5) / bw,
-              v = ((bottomSide ? bh - 1 - j : j) + 0.5) / bh;
-            const wa = u * u * u,
-              wb = v * v * v,
-              total = wa + wb,
+            const gx = bx + i,
+              gy = by + j,
+              hu = rightSide ? gx - (x + w - 1) : x - gx,
+              vv = bottomSide ? gy - (y + h - 1) : y - gy,
+              wb = Math.min(1, Math.max(0, (hu - vv) / 2 + 0.5)),
               o = (j * bw + i) * 4;
-            for (let k = 0; k < 3; k++) img.data[o + k] = Math.round(total > 0 ? ((A[k] ?? 0) * wa + (B[k] ?? 0) * wb) / total : ((A[k] ?? 0) + (B[k] ?? 0)) / 2);
-            img.data[o + 3] = 255;
+            for (let k = 0; k < 3; k++) img.data[o + k] = Math.round((horizontal[k] ?? 0) * (1 - wb) + (vertical[k] ?? 0) * wb);
+            // Deep inside the card (past its outer ring) the card's own pixels are kept.
+            img.data[o + 3] = hu <= -e && vv <= -e ? 0 : 255;
           }
         // putImageData ignores the clip, so go through a scratch canvas: the bleed must stop at its 2 mm box.
         const tile = document.createElement("canvas");
@@ -142,46 +230,22 @@ export function composeCell(source: CanvasImageSource & { width: number; height:
         tileCtx.putImageData(img, 0, 0);
         ctx.drawImage(tile, bx, by);
       };
-      cornerFill(0, 0, x + c, y + c, false, false);
-      cornerFill(x + w - c, 0, right + c, y + c, true, false);
-      cornerFill(0, y + h - c, x + c, bottom + c, false, true);
-      cornerFill(x + w - c, y + h - c, right + c, bottom + c, true, true);
-      // The card's own outermost few pixels are anti-aliased and differ from the bleed, which leaves a visible seam.
-      // Once the card is placed, repaint that thin ring from the same sample the bleed uses (about 0.25 mm, inside the trim tolerance).
       seal = () => {
-        ctx.drawImage(art, c, e, w - c * 2, 1, x + c, y, w - c * 2, e);
-        ctx.drawImage(art, c, h - e - 1, w - c * 2, 1, x + c, y + h - e, w - c * 2, e);
-        ctx.drawImage(art, e, c, 1, h - c * 2, x, y + c, e, h - c * 2);
-        ctx.drawImage(art, w - e - 1, c, 1, h - c * 2, x + w - e, y + c, e, h - c * 2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(bleedX, bleedY, bleedWidth, bleedHeight);
+        ctx.clip();
+        ctx.drawImage(art, m, e, w - m * 2, 1, x + m, y, w - m * 2, e);
+        ctx.drawImage(art, m, h - e - 1, w - m * 2, 1, x + m, y + h - e, w - m * 2, e);
+        ctx.drawImage(art, e, m, 1, h - m * 2, x, y + m, e, h - m * 2);
+        ctx.drawImage(art, w - e - 1, m, 1, h - m * 2, x + w - e, y + m, e, h - m * 2);
+        miterCorner(0, 0, x + m, y + m, false, false);
+        miterCorner(x + w - m, 0, right + m, y + m, true, false);
+        miterCorner(0, y + h - m, x + m, bottom + m, false, true);
+        miterCorner(x + w - m, y + h - m, right + m, bottom + m, true, true);
+        ctx.restore();
       };
-    } else {
-      const corners: Array<[number, number, number, number, number, number]> = [
-        [0, 0, 0, 0, x, y],
-        [w - 1, 0, x + w, 0, right, y],
-        [0, h - 1, 0, y + h, x, bottom],
-        [w - 1, h - 1, x + w, y + h, right, bottom],
-      ];
-      ctx.drawImage(art, 0, 0, w, 1, x, 0, w, y);
-      ctx.drawImage(art, 0, h - 1, w, 1, x, y + h, w, bottom);
-      ctx.drawImage(art, 0, 0, 1, h, 0, y, x, h);
-      ctx.drawImage(art, w - 1, 0, 1, h, x + w, y, right, h);
-      for (const [sx, sy, dx, dy, dw, dh] of corners) ctx.drawImage(art, sx, sy, 1, 1, dx, dy, dw, dh);
     }
-  } else {
-    // Edge pixels are sampled a few pixels inside the card so rounded or anti-aliased corners are never smeared.
-    const edge = Math.min(Math.max(2, Math.round(w * 0.003)), Math.floor(w / 2) - 1),
-      corner = Math.min(Math.round(w * 0.055), Math.floor(Math.min(w, h) / 2) - 1),
-      midY = Math.floor(h / 2);
-    // Corner blocks use a single edge pixel from the middle of the side.
-    ctx.drawImage(art, edge, midY, 1, 1, 0, 0, x + corner, y + corner);
-    ctx.drawImage(art, w - edge - 1, midY, 1, 1, x + w - corner, 0, right + corner, y + corner);
-    ctx.drawImage(art, edge, midY, 1, 1, 0, y + h - corner, x + corner, bottom + corner);
-    ctx.drawImage(art, w - edge - 1, midY, 1, 1, x + w - corner, y + h - corner, right + corner, bottom + corner);
-    // Straight edges are stretched outward.
-    ctx.drawImage(art, corner, edge, w - corner * 2, 1, x, 0, w, y + corner);
-    ctx.drawImage(art, corner, h - edge - 1, w - corner * 2, 1, x, y + h - corner, w, bottom + corner);
-    ctx.drawImage(art, edge, corner, 1, h - corner * 2, 0, y, x + corner, h);
-    ctx.drawImage(art, w - edge - 1, corner, 1, h - corner * 2, x + w - corner, y, right + corner, h);
   }
   ctx.restore();
 
@@ -205,31 +269,4 @@ export function cloneCell(cell: HTMLCanvasElement): HTMLCanvasElement {
 export async function cellToJpeg(cell: HTMLCanvasElement): Promise<Uint8Array> {
   const blob = await new Promise<Blob>((resolve, reject) => cell.toBlob((value) => (value ? resolve(value) : reject(new Error("Image encoding failed."))), "image/jpeg", 0.95));
   return new Uint8Array(await blob.arrayBuffer());
-}
-
-let borderCache: Promise<HTMLCanvasElement> | null = null;
-/** The Yu-Gi-Oh creator's outer border graphic at trim size (59 x 86 mm, 300 PPI); loaded once and reused. */
-export function loadYugiohBorder(): Promise<HTMLCanvasElement> {
-  if (!borderCache) {
-    borderCache = (async () => {
-      const id = template.fixed.find((item) => item.role === "border")?.layer_id;
-      const asset = id ? assets[id] : undefined;
-      if (!asset) throw new Error("Border graphic unavailable.");
-      const image = new Image();
-      image.src = asset.url;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = mmToPx(59);
-      canvas.height = mmToPx(86);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Canvas is unavailable in this browser.");
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      return canvas;
-    })();
-    borderCache.catch(() => {
-      borderCache = null;
-    });
-  }
-  return borderCache;
 }
