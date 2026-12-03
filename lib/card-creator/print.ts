@@ -1,4 +1,4 @@
-import { assets, isAnime, template, type Card, type Issues } from './model';
+import { assets, isAnime, isGrandmaster, template, type Card, type Issues } from './model';
 import { renderCard, type Images } from './render';
 import type { CardFonts } from './fonts';
 import { liftBitmap, liftCanvas } from '../card-sheet/shadow-canvas';
@@ -61,7 +61,11 @@ export function renderPrint(target: HTMLCanvasElement, card: Card, images: Image
   if(!ctx||!bg) throw new Error('Canvas unavailable.');
   ctx.imageSmoothingQuality='high';bg.imageSmoothingQuality='high';
   ctx.drawImage(source,0,0,g.trimWidth,g.trimHeight);
-  if(isAnime(card)) {
+  if(isGrandmaster(card)) {
+    // Extending the hieroglyphs would streak them, so the bleed is plain black like the border's background.
+    bg.fillStyle='#000000';bg.fillRect(0,0,g.trimWidth,g.trimHeight);
+    composePrint(target,trim,border,bleed);
+  } else if(isAnime(card)||card.style==='extended') {
     // The anime frame is the whole card, so its own outer pixels (not the TCG black border graphic) are extended into the bleed.
     composePrint(target,trim,opaqueEdgeSource(trim),bleed);
   } else {

@@ -69,11 +69,10 @@ function drawStat(ctx: CanvasRenderingContext2D, text: string, box: readonly [nu
   ctx.fillText(text, x + width / 2, y + height / 2);
 }
 
-export interface AnimeFoils { picture?: HTMLImageElement }
 
 /** Draws an anime-style card. Text fields are not drawn: the anime layout carries no name, type or effect text. */
 export function drawAnime(ctx: CanvasRenderingContext2D, card: Card, parts: AnimeParts, images: Images, artwork: ImageBitmap | null,
-  errors: Issues, fonts: CardFonts, guides: boolean, foils: AnimeFoils): void {
+  errors: Issues, fonts: CardFonts, guides: boolean): void {
   const selected = cardTemplate(card);
   const [fx, fy, fr, fb] = [0, 0, template.width, template.height];
   const sx = (fr - fx) / DESIGN_WIDTH, sy = (fb - fy) / DESIGN_HEIGHT;
@@ -91,7 +90,6 @@ export function drawAnime(ctx: CanvasRenderingContext2D, card: Card, parts: Anim
     ctx.fillStyle = '#70675b'; ctx.font = '26px Georgia, serif'; ctx.textAlign = 'center';
     ctx.fillText('Your artwork', ax + aw / 2, ay + ah / 2);
   }
-  if (foils.picture) { ctx.globalCompositeOperation = 'color-dodge'; ctx.drawImage(foils.picture, ax, ay, aw, ah); }
   ctx.restore();
 
   ctx.drawImage(image(images, parts.frame), fx, fy, fr - fx, fb - fy);

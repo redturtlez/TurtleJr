@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { animeSupported, attributeNames, cardTemplate, defaults, editions, fields, isAnime, isTemplateId, labels, rarities, retypeMonsterType, templates, titleColors, type Card, type FieldId, type Issues } from '../../../lib/card-creator/model';
+import { animeSupported, attributeNames, cardStyles, cardTemplate, defaults, editions, fields, editionPositionOf, isAnime, isFullArt, isGrandmaster, isTemplateId, LIMITED_TOTAL, labels, retypeMonsterType, templates, titleColors, type Card, type FieldId, type Issues } from '../../../lib/card-creator/model';
 import { decodeArtwork } from '../../../lib/card-creator/artwork';
 import { loadGraphics, requiredGraphicUrls, type Images } from '../../../lib/card-creator/render';
 import { DEFAULT_SHADOW_LEVEL, DEFAULT_SHADOW_SCOPE, SHADOW_LEVELS, isShadowScope, shadowLevelLabel, type ShadowLevel, type ShadowScope } from '../../../lib/card-sheet/shadow';
@@ -50,6 +50,7 @@ export default function CardEditor() {
   const geometry=printGeometry(bleed);
   const selectedTemplate=cardTemplate(card);
   const anime=isAnime(card);
+  const fullArt=isFullArt(card),grandmaster=isGrandmaster(card);
   const cornerStyle:CornerStyle=exportMode==='print' ? 'square' : imageCorners ?? (anime ? 'square' : 'rounded');
   // Only the layers this card draws are downloaded; switching template or options loads the rest on demand.
   const neededUrls=requiredGraphicUrls(card);
@@ -110,7 +111,7 @@ export default function CardEditor() {
     finally{setExportBusy(false);}
   }
 
-  function change(id: FieldId, value: string) { setCard(previous => ({ ...previous, [id]: id==='monster_type'||id==='credit' ? value.toUpperCase() : value })); }
+  function change(id: FieldId, value: string) { setCard(previous => ({ ...previous, [id]: id==='monster_type' ? value.toUpperCase() : value })); }
   function clearArtwork() {
     generation.current++;
     currentBitmap.current?.close(); currentBitmap.current=null;
@@ -176,7 +177,7 @@ export default function CardEditor() {
         <EditorSection number="02" title="Your card" classes={styles} />
         <div className={styles.field}><label htmlFor="card-template">Card template</label>
           <select id="card-template" value={card.templateId} onChange={event=>{
-            const id=event.target.value;if(isTemplateId(id))setCard(previous=>({...previous,templateId:id,monster_type:retypeMonsterType(previous.monster_type,previous.templateId,id),style:animeSupported(id)?previous.style:'tcg',
+            const id=event.target.value;if(isTemplateId(id))setCard(previous=>({...previous,templateId:id,monster_type:retypeMonsterType(previous.monster_type,previous.templateId,id),style:animeSupported(id)||previous.style!=='anime'?previous.style:'tcg',
               spellTrapType:templates[id].cardTypes?.some(option=>option.key===previous.spellTrapType)?previous.spellTrapType:'normal',
               titleColor:['xyz','spell','trap'].includes(id)&&previous.titleColor===titleColors.Black?titleColors.White:previous.titleColor}));
           }}>{Object.entries(templates).map(([id,value])=>{
@@ -185,11 +186,34 @@ export default function CardEditor() {
             return <option key={id} value={id} style={tcgOnly?{color:'#8b9199'}:undefined}>{value.label}{tcgOnly?' — no anime version, switches to TCG style':''}</option>;
           })}</select></div>
         <div className={styles.field}><label htmlFor="card-style">Style</label>
-          <select id="card-style" value={anime?'anime':'tcg'} onChange={event=>{const value=event.target.value;if(value==='tcg'||value==='anime')setCard(previous=>({...previous,style:value}));}}>
+          <select id="card-style" value={card.style} onChange={event=>{const value=cardStyles.find(style=>style===event.target.value);if(value)setCard(previous=>({...previous,style:value}));}}>
             <option value="tcg">TCG (printed card)</option>
+            <option value="extended">Extended art</option>
+            <option value="grandmaster">Grand Master Rare</option>
             <option value="anime" disabled={!animeSupported(card.templateId)}>{animeSupported(card.templateId)?'Anime':'Anime (not available for this template)'}</option>
           </select>
-          {anime&&<p className={styles.note}>Anime cards fill the whole card and show only the artwork, attribute, level and ATK/DEF, so name, text and sticker options are hidden. Your entries are kept if you switch back.</p>}</div>
+          {anime&&<p className={styles.note}>Anime cards fill the whole card and show only the artwork, attribute, level and ATK/DEF, so name, text and sticker options are hidden. Your entries are kept if you switch back.</p>}
+          {fullArt&&<p className={styles.note}>Your artwork covers the whole card, over the frame. Use a PNG with a transparent background to let the card show around your subject.</p>}</div>
+        {fullArt&&<div className={styles.field}><label htmlFor="card-art-background">Art background color</label>
+          <input id="card-art-background" type="color" value={card.artBackground} onChange={event=>setCard(previous=>({...previous,artBackground:event.target.value}))} />
+          <p className={styles.note}>Fills the art window behind any transparent parts of your picture.</p></div>}
+        {fullArt&&<div className={advanced ? styles.row : undefined}>
+          <div className={styles.field}><label htmlFor="card-footer-preset">Bottom text color</label>
+            <select id="card-footer-preset" value={!card.footerColor||Object.values(titleColors).some(color=>color===card.footerColor) ? card.footerColor : 'custom'}
+              onChange={event=>{if(event.target.value!=='custom')setCard(previous=>({...previous,footerColor:event.target.value}));}}>
+              <option value="">Default</option>
+              {Object.entries(titleColors).map(([name,color])=><option key={name} value={color}>{name}</option>)}
+              <option value="custom" disabled>Custom (use color picker)</option>
+            </select>
+            <p className={styles.note}>Applies to set ID{grandmaster?'':', serial number'}, edition and credit.</p></div>
+          {advanced && <div className={styles.field}><label htmlFor="card-footer-color">Custom bottom text color</label>
+            <input id="card-footer-color" type="color" value={card.footerColor||titleColors.Black}
+              onChange={event=>setCard(previous=>({...previous,footerColor:event.target.value}))} /></div>}
+        </div>}
+        {grandmaster&&<div className={styles.field}><label htmlFor="card-limited-number">Limited number (of {LIMITED_TOTAL})</label>
+          <input id="card-limited-number" type="text" inputMode="numeric" maxLength={3} placeholder="XXX" value={card.limitedNumber}
+            aria-invalid={Boolean(issues.limitedNumber)} onChange={event=>setCard(previous=>({...previous,limitedNumber:event.target.value}))} />
+          {issues.limitedNumber&&<span className={styles.error}>{issues.limitedNumber}</span>}</div>}
         {!anime&&textControl('name')}
         {!anime&&<div className={advanced ? styles.row : undefined}>
           <div className={styles.field}><label htmlFor="card-title-preset">Title color</label>
@@ -212,11 +236,6 @@ export default function CardEditor() {
               onChange={event=>setCard(previous=>({...previous,level:Number(event.target.value)}))}>
               {Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></div>}
         </div>}
-        <div className={styles.field}><label htmlFor="card-rarity">Rarity</label>
-          <select id="card-rarity" value={card.rarity}
-            onChange={event=>{const value=rarities.find(option=>option.key===event.target.value)?.key;if(value)setCard(previous=>({...previous,rarity:value}));}}>
-            {rarities.map(option=><option key={option.key} value={option.key}>{option.label}</option>)}</select>
-          <p className={styles.note}>{anime ? 'Adds a foil finish to the artwork and card.' : 'Adds a foil finish to the artwork and card. Pair it with a corner sticker under Advanced options.'}</p></div>
         <EditorSection number="03" title="The details" classes={styles} />
         {!anime&&(selectedTemplate.cardTypes ? <div className={styles.field}><label htmlFor="card-spell-trap-type">{selectedTemplate.label} type</label>
           <select id="card-spell-trap-type" value={card.spellTrapType} onChange={event=>{
@@ -244,7 +263,7 @@ export default function CardEditor() {
         {!anime&&textControl('lore')}
         {!selectedTemplate.category&&<div className={styles.row}>{textControl('attack')}{card.templateId!=='link'&&textControl('defense')}</div>}
         {!anime&&<details className={styles.optional} open><summary>{advanced ? 'Edition & finishing details' : 'Signature'}</summary>
-          {advanced && (['set_id','serial'] as const).map(textControl)}
+          {advanced && (grandmaster ? ['set_id'] as const : ['set_id','serial'] as const).map(textControl)}
           {advanced && <div className={styles.field}><label htmlFor="card-edition">Edition</label>
             <select id="card-edition" value={card.edition} onChange={event=>change('edition',event.target.value)}>
               {editions.map(edition=><option key={edition} value={edition}>{edition || 'None'}</option>)}
@@ -254,8 +273,8 @@ export default function CardEditor() {
           {textControl('credit')}
           <p className={styles.note}>Credit includes a copyright symbol automatically. Type a leading space if you want one after it.</p>
           {advanced && <div className={styles.field}><label htmlFor="card-edition-position">Edition position</label>
-            <select id="card-edition-position" value={card.editionPosition}
-              onChange={event=>{const value=event.target.value;if(value==='bottom'||value==='set-line')setCard(previous=>({...previous,editionPosition:value}));}}>
+            <select id="card-edition-position" value={editionPositionOf(card)}
+              onChange={event=>{const value=event.target.value;if(value==='bottom'||value==='set-line')setCard(previous=>({...previous,[fullArt?'fullArtEditionPosition':'editionPosition']:value}));}}>
               <option value="bottom">Bottom (beside serial number)</option>
               <option value="set-line">Below artwork (same line as set ID)</option>
             </select></div>}
@@ -316,7 +335,7 @@ export default function CardEditor() {
           {lift>0&&<p className={styles.note}>Lightens and spreads apart only the dark tones in the downloaded PNG so fine detail does not clog when printed on clear sticker paper; midtones and bright areas are not changed. The preview stays unchanged. Use the Card Sheet Maker test sheet to choose a level, and do not apply a lift again in the sheet maker or PDF combiner.</p>}
           <p className={styles.note}>{geometry.width} × {geometry.height} pixels · 300 PPI. Trim size: 59 × 86 mm.</p>
           {cornerStyle==='rounded'&&<p className={styles.note}>Transparent {DIGITAL_CORNER_RADIUS_MM} mm corners are intended for screen use. Choose Print-ready for printing.</p>}
-          {bleed>0&&cornerStyle==='square'&&<p className={styles.note}>{anime ? 'Bleed repeats the card’s own edge pixels;' : 'Bleed repeats the outer border’s edge pixels;'} it is not original extended artwork and may show streaks. Card contents stay the same size.</p>}
+          {bleed>0&&cornerStyle==='square'&&<p className={styles.note}>{grandmaster ? 'Bleed is plain black around the card;' : anime||card.style==='extended' ? 'Bleed repeats the card’s own edge pixels and may show streaks;' : 'Bleed repeats the outer border’s edge pixels and may show streaks;'} it is not original extended artwork. Card contents stay the same size.</p>}
           {cornerStyle==='square'&&<p className={styles.note}>Print at the stated size without “fit to page.” PNG includes a 300 PPI density hint, but printer software may ignore it.</p>}
         </details>
         {advanced&&<label className={styles.checkbox}><input type="checkbox" checked={overlay} onChange={event=>setOverlay(event.target.checked)} />Show layout guides (not included in downloads)</label>}

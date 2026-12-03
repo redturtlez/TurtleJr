@@ -11,8 +11,8 @@ import token from './token.json';
 import obelisk from './obelisk.json';
 import slifer from './slifer.json';
 import ra from './ra.json';
-import rarityData from './rarity.json';
 import animeData from './anime.json';
+import grandmasterData from './grandmaster.json';
 
 export type TemplateId = 'normal' | 'effect' | 'fusion' | 'ritual' | 'synchro' | 'xyz' | 'link' | 'spell' | 'trap' | 'token' | 'obelisk' | 'slifer' | 'ra';
 export type LinkArrowKey = typeof link.arrows[number]['key'];
@@ -82,13 +82,17 @@ export function formattedTypeText(card: Card): string {
 
 export const fieldIds = ['name', 'monster_type', 'lore', 'attack', 'defense', 'set_id', 'serial', 'edition', 'credit'] as const;
 export type FieldId = typeof fieldIds[number];
-export type RarityId = 'none' | 'secret' | 'mosaic' | 'shatter';
-export interface RarityOption { key:RarityId; label:string; pictureFoilId?:string; cardFoilId?:string }
-export type CardStyle = 'tcg' | 'anime';
+export type CardStyle = 'tcg' | 'extended' | 'grandmaster' | 'anime';
+export const cardStyles: readonly CardStyle[] = ['tcg', 'extended', 'grandmaster', 'anime'];
+/** Extended art and Grand Master Rare: the uploaded picture spans the whole card, over the frame. */
+export function isFullArt(card: Card): boolean { return card.style === 'extended' || card.style === 'grandmaster'; }
+export function isGrandmaster(card: Card): boolean { return card.style === 'grandmaster'; }
+export const LIMITED_TOTAL = 100;
+export function limitedText(card: Card): string { return `${card.limitedNumber || 'XXX'} / ${LIMITED_TOTAL}`; }
 export type EditionPosition = 'bottom' | 'set-line';
 export const titleColors = { Black: '#14100b', White: '#ffffff', Silver: '#c0c0c0', Gold: '#d4af37', Red: '#b51e23', Blue: '#2059b5', Green: '#237345', Purple: '#743b9d' } as const;
 export const editions = ['', '1st Edition', 'Limited Edition', 'Duel Terminal'] as const;
-export type Card = Record<FieldId, string> & { templateId: TemplateId; summon_materials:string; linkArrows:LinkArrowKey[]; spellTrapType:SpellTrapType; attribute: string; level: number; sticker: boolean; stickerColor: 'silver' | 'gold'; editionPosition: EditionPosition; titleColor: string; rarity: RarityId; style: CardStyle; artX: number; artY: number; artZoom: number };
+export type Card = Record<FieldId, string> & { templateId: TemplateId; summon_materials:string; linkArrows:LinkArrowKey[]; spellTrapType:SpellTrapType; attribute: string; level: number; sticker: boolean; stickerColor: 'silver' | 'gold'; editionPosition: EditionPosition; fullArtEditionPosition: EditionPosition; titleColor: string; style: CardStyle; artBackground: string; footerColor: string; limitedNumber: string; artX: number; artY: number; artZoom: number };
 export type Rect = readonly [number, number, number, number];
 export interface Asset { url: string; bounds: number[]; z: number; opacity: number; sha256: string }
 export interface Field { id: FieldId; bounds: Rect; align: string; maxLength: number; default: string; pattern: string | null }
@@ -106,36 +110,41 @@ export const fields: Field[] = data.fields.map(f => {
   return { ...f, id, bounds: rect(f.bounds) };
 });
 export const template = data;
-export const assets: Record<string, Asset> = {...data.catalog,[effect.frameId]:effect.asset,[fusion.frameId]:fusion.asset,[ritual.frameId]:ritual.asset,[synchro.frameId]:synchro.asset,[xyz.frameId]:xyz.asset,...xyz.extraAssets,[link.frameId]:link.asset,...link.extraAssets,[spell.frameId]:spell.asset,...spell.extraAssets,[trap.frameId]:trap.asset,...trap.extraAssets,[token.frameId]:token.asset,[obelisk.frameId]:obelisk.asset,[slifer.frameId]:slifer.asset,[ra.frameId]:ra.asset,...rarityData.assets,...animeData.assets};
-export const rarities: readonly RarityOption[] = rarityData.options as RarityOption[];
-/** Foil layers for the chosen rarity. They are drawn by the renderer, not by graphics(), because they use their own blend and fit. */
-export function rarityFoils(card: Card): { picture?: Asset; card?: Asset } {
-  const option = rarities.find(item => item.key === card.rarity);
-  return { picture: option?.pictureFoilId ? assets[option.pictureFoilId] : undefined, card: option?.cardFoilId ? assets[option.cardFoilId] : undefined };
+export const assets: Record<string, Asset> = {...data.catalog,[effect.frameId]:effect.asset,[fusion.frameId]:fusion.asset,[ritual.frameId]:ritual.asset,[synchro.frameId]:synchro.asset,[xyz.frameId]:xyz.asset,...xyz.extraAssets,[link.frameId]:link.asset,...link.extraAssets,[spell.frameId]:spell.asset,...spell.extraAssets,[trap.frameId]:trap.asset,...trap.extraAssets,[token.frameId]:token.asset,[obelisk.frameId]:obelisk.asset,[slifer.frameId]:slifer.asset,[ra.frameId]:ra.asset,...animeData.assets,...grandmasterData.assets};
+const grandmasterAssets: Record<string, Asset> = grandmasterData.assets;
+/** A Grand Master layer; `like` keeps the position and stacking order of the layer it replaces. */
+export function grandmasterAsset(name: string, like?: Asset): Asset {
+  const asset = grandmasterAssets[`gm-${name}`];
+  if (!asset) throw new Error('Missing template asset');
+  return like ? { ...asset, bounds: like.bounds, z: like.z } : asset;
 }
 export const attributes: Record<string, string> = data.attributes;
 /** Choosing this draws no attribute symbol (TCG and anime). It is offered last and is never the default. */
 export const NO_ATTRIBUTE = 'None';
 export const attributeNames: readonly string[] = [...Object.keys(attributes), NO_ATTRIBUTE];
 export const defaults: Card = { templateId:'normal', name: 'Custom Normal Monster', monster_type: 'WARRIOR', lore: '', summon_materials:'', linkArrows:['down-left','down-right'], spellTrapType:'normal', attack: '0', defense: '0',
-  set_id: 'ABC-123', serial: '00000001', edition: '1st Edition', credit: '1996 KAZUKI TAKAHASHI', attribute: 'Dark', level: 4, sticker: true, stickerColor: 'gold', editionPosition: 'set-line', titleColor: titleColors.Black, rarity:'none', style:'tcg', artX:0.5, artY:0.5, artZoom:1 };
-export type Issues = Partial<Record<FieldId | 'summon_materials' | 'linkArrows' | 'spellTrapType' | 'attribute' | 'level' | 'editionPosition' | 'titleColor' | 'rarity' | 'style' | 'artwork' | 'templateId', string>>;
+  set_id: 'ABC-123', serial: '00000001', edition: '1st Edition', credit: '1996 KAZUKI TAKAHASHI', attribute: 'Dark', level: 4, sticker: true, stickerColor: 'gold', editionPosition: 'set-line', fullArtEditionPosition: 'bottom', titleColor: titleColors.Black, style:'tcg', artBackground:'#e8e1d4', footerColor:'', limitedNumber:'', artX:0.5, artY:0.5, artZoom:1 };
+export type Issues = Partial<Record<FieldId | 'summon_materials' | 'linkArrows' | 'spellTrapType' | 'attribute' | 'level' | 'editionPosition' | 'titleColor' | 'style' | 'artBackground' | 'footerColor' | 'limitedNumber' | 'artwork' | 'templateId', string>>;
+/** Extended art and Grand Master cards keep their own edition placement, which starts under the text box. */
+export function editionPositionOf(card: Card): EditionPosition { return isFullArt(card) ? card.fullArtEditionPosition : card.editionPosition; }
 export function layoutFields(card: Card): Field[] {
   // Alternate placement is an editor layout choice, not recovered PSD geometry.
   const set = fields.find(field => field.id === 'set_id')!;
   const selected=cardTemplate(card),cardType=selected.cardTypes?.find(option=>option.key===card.spellTrapType);
   return fields.filter(field=>!selected.category||!['attack','defense'].includes(field.id)).map(field => field.id==='monster_type'&&selected.category
     ? {...field,bounds:cardType?.icon ? selected.iconTypeRegion! : selected.normalTypeRegion!,align:'right'}
-    : field.id === 'edition' && card.editionPosition === 'set-line'
+    : field.id === 'edition' && editionPositionOf(card) === 'set-line'
     ? { ...field, bounds: rect([85, set.bounds[1], 400, set.bounds[3]]) }
-    : field.id === 'credit' ? { ...field, bounds: rect([380,field.bounds[1],card.sticker ? field.bounds[2] : 785,field.bounds[3]]) } : field); // starts after the edition field (ends at 365)
+    : field.id === 'edition' && isGrandmaster(card) ? { ...field, bounds: rect([222, field.bounds[1], 375, field.bounds[3]]) }
+    : field.id === 'serial' && isGrandmaster(card) ? { ...field, bounds: rect([42, 1119, 186, 1151]), align: 'left' }
+    : field.id === 'credit' ? { ...field, bounds: rect([380,field.bounds[1],card.sticker ? field.bounds[2] : isGrandmaster(card) ? 772 : 785,field.bounds[3]]) } : field); // starts after the edition field (ends at 365)
 }
 export function fieldText(id: FieldId, raw: string): string {
   if (id === 'monster_type') return raw ? `[${raw.toUpperCase()}]` : '';
   if (id !== 'credit') return raw;
   // No automatic space after ©: a leading space the user types is kept. A typed © is not doubled.
   const credit = raw.replace(/^(?:\s*©)+/, '').trimEnd();
-  return credit.trim() ? `©${credit.toUpperCase()}` : '';
+  return credit.trim() ? `©${credit}` : '';
 }
 export function validateCard(card: Card): Issues {
   const errors: Issues = {};
@@ -146,12 +155,17 @@ export function validateCard(card: Card): Issues {
     // Anime cards show only artwork, attribute, level and ATK/DEF, so text that is not drawn is not validated.
     if(anime && field.id!=='attack' && field.id!=='defense')continue;
     if((field.id==='defense' && selected.hideLevels)||(selected.category&&['attack','defense','monster_type'].includes(field.id)))continue;
+    if(field.id==='serial' && isGrandmaster(card))continue;
     const text = card[field.id];
     if (text.length > field.maxLength) errors[field.id] = `Use at most ${field.maxLength} characters.`;
     else if (field.pattern && !new RegExp(`^(?:${field.pattern})$`).test(text)) errors[field.id] = field.id === 'serial'
       ? 'Use up to eight digits, or leave this blank.' : 'Use 0–9999 or ?.';
   }
-  if (card.style !== 'tcg' && card.style !== 'anime') errors.style = 'Choose a supported card style.';
+  if (!cardStyles.includes(card.style)) errors.style = 'Choose a supported card style.';
+  if (isFullArt(card) && !/^#[0-9a-f]{6}$/i.test(card.artBackground)) errors.artBackground = 'Choose a valid background color.';
+  // Blank keeps the card's usual bottom-line color.
+  if (isFullArt(card) && card.footerColor && !/^#[0-9a-f]{6}$/i.test(card.footerColor)) errors.footerColor = 'Choose a valid text color.';
+  if (isGrandmaster(card) && !/^(?:|[1-9][0-9]?|100)$/.test(card.limitedNumber)) errors.limitedNumber = `Use a number from 1 to ${LIMITED_TOTAL}, or leave this blank.`;
   if(!anime && card.summon_materials.length>200)errors.summon_materials='Use at most 200 characters.';
   if (!selected.category&&card.attribute!==NO_ATTRIBUTE&&!Object.hasOwn(attributes, card.attribute)) errors.attribute = 'Choose a supported attribute.';
   if (!selected.hideLevels && (!Number.isInteger(card.level) || card.level < 1 || card.level > 12)) errors.level = 'Choose a level from 1 to 12.';
@@ -160,8 +174,7 @@ export function validateCard(card: Card): Issues {
     if(card.linkArrows.length<1||card.linkArrows.length>8||new Set(card.linkArrows).size!==card.linkArrows.length||card.linkArrows.some(key=>!valid.has(key)))errors.linkArrows='Choose between one and eight unique Link Arrows.';
   }
   if(selected.cardTypes&&!selected.cardTypes.some(option=>option.key===card.spellTrapType))errors.spellTrapType=`Choose a supported ${selected.category} type.`;
-  if (!['bottom','set-line'].includes(card.editionPosition)) errors.editionPosition = 'Choose an edition position.';
-  if (!rarities.some(option => option.key === card.rarity)) errors.rarity = 'Choose a supported rarity.';
+  if (!['bottom','set-line'].includes(editionPositionOf(card))) errors.editionPosition = 'Choose an edition position.';
   if (!/^#[0-9a-f]{6}$/i.test(card.titleColor)) errors.titleColor = 'Choose a valid title color.';
   if (![card.artX,card.artY,card.artZoom].every(Number.isFinite) || card.artX<0 || card.artX>1 || card.artY<0 || card.artY>1 || card.artZoom<1 || card.artZoom>4) errors.artwork = 'Reset artwork positioning.';
   return errors;
@@ -178,5 +191,12 @@ export function graphics(card: Card): Asset[] {
   const attribute = attributes[card.attribute];
   if (attribute&&!selected.category) ids.push(attribute);
   if (card.sticker) ids.push(card.stickerColor === 'gold' ? template.goldSticker : template.sticker);
-  return ids.map(id => { const asset = assets[id]; if (!asset) throw new Error('Missing template asset'); return asset; }).sort((a, b) => a.z - b.z);
+  // Grand Master cards swap in their own attribute symbols and level stars (Xyz keeps its rank stars).
+  const swaps: Record<string, string> = {};
+  if (isGrandmaster(card)) {
+    for (const [name, id] of Object.entries(attributes)) swaps[id] = name.toLowerCase();
+    if (selected.attributeId && selected.category) swaps[selected.attributeId] = selected.category;
+    if (!selected.rankIds) for (const id of template.levels) swaps[id] = 'star';
+  }
+  return ids.map(id => { const asset = assets[id]; if (!asset) throw new Error('Missing template asset'); const swap = swaps[id]; return swap ? grandmasterAsset(swap, asset) : asset; }).sort((a, b) => a.z - b.z);
 }

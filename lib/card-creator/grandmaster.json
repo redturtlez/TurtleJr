@@ -1,0 +1,160 @@
+{
+  "assets": {
+    "gm-dark": {
+      "url": "/card-creator/grandmaster/dark.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "f9ccb6866e1f49b8ad32ba4318c0a34a2f155018f534dfb473f3383d9176f789"
+    },
+    "gm-divine": {
+      "url": "/card-creator/grandmaster/divine.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "9818f09452d88dfe52955a464ce9bad625518cc35e90ce03cc01dae18812d17b"
+    },
+    "gm-earth": {
+      "url": "/card-creator/grandmaster/earth.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "ab8d61d49b800885894fb3d8217759fc97d097a60bf9e7505471553848333bf3"
+    },
+    "gm-fire": {
+      "url": "/card-creator/grandmaster/fire.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "9c6c0838cfbc7a8cfd5e79d99bf8ea3e158472f86ed3437e70bd25bb9dca1c40"
+    },
+    "gm-light": {
+      "url": "/card-creator/grandmaster/light.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "3958c71b408dd117d7ad88ba1fb08fc587aa9b6fa2c947e6d4fc952261b8c874"
+    },
+    "gm-spell": {
+      "url": "/card-creator/grandmaster/spell.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "139563e4d722fe8667860b1bc24491c72b29ce8866d8ca6410e9aac9f3b2f95e"
+    },
+    "gm-trap": {
+      "url": "/card-creator/grandmaster/trap.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "440bcf701d481eaa188b3141b0cd77b465b580c6019886abdc68b3b4813e99b0"
+    },
+    "gm-water": {
+      "url": "/card-creator/grandmaster/water.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "0209165c6fb7b76e0aa27715868a5ac196af8b085103d037a1ef6fde1d99c75f"
+    },
+    "gm-wind": {
+      "url": "/card-creator/grandmaster/wind.png",
+      "bounds": [
+        680,
+        56,
+        754,
+        130
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "6593456137f95b307d62f8fce092572c0363d7665482445d0dbec0f64c653ec5"
+    },
+    "gm-star": {
+      "url": "/card-creator/grandmaster/star.png",
+      "bounds": [
+        0,
+        0,
+        49,
+        49
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "49b2b16c16ab862467225968b770bda9d0e0f3fce274c72ce6c6489f0e106542"
+    },
+    "gm-artbox": {
+      "url": "/card-creator/grandmaster/artbox.png",
+      "bounds": [
+        0,
+        0,
+        813,
+        1185
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "3f29f12990bd6e59e4685db0cf1d57b9127ce36e68fd6d561d388812f7910770"
+    },
+    "gm-textbox": {
+      "url": "/card-creator/grandmaster/textbox.png",
+      "bounds": [
+        0,
+        0,
+        813,
+        1185
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "067a2a8857d8ce855d8fc48ec3889036170cc15b48a905172f52bc67fa1b31d3"
+    },
+    "gm-border": {
+      "url": "/card-creator/grandmaster/border.png",
+      "bounds": [
+        0,
+        0,
+        813,
+        1185
+      ],
+      "z": 0,
+      "opacity": 1,
+      "sha256": "fa0d1261711bfc3d624c4035e2b18dd35d3975b7befbff0a6ed5da6390322761"
+    }
+  }
+}

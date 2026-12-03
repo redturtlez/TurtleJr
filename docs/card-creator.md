@@ -134,22 +134,10 @@ Token, Obelisk, Slifer and Ra (added 2026-11-21; listed by those short names) us
 appends / TOKEN to the type line; the three Egyptian God templates append / EFFECT.
 Those suffixes follow printed-card convention and are inferred, not read from the
 PSD; set Monster type to e.g. DIVINE-BEAST and Attribute to Divine for the gods.
-## Rarity (2026-11-21)
+## Rarity foils removed (2026-12-03)
 
-A Rarity dropdown (None, Secret, Mosaic, Shatterfoil) sits in the main "Your card" section and
-works on every template. Pair it with the corner sticker (Advanced options). Data lives in
-`lib/card-creator/rarity.json`; `rarityFoils(card)` returns the layers and `renderCard` draws them:
-
-- Secret: sparkle texture over the artwork only, `color-dodge`, under the frame.
-- Mosaic: the same artwork texture plus a translucent full-card sheet.
-- Shatterfoil: the full-card sheet only.
-
-The full-card sheet is drawn after text with `source-atop`, so it never paints outside the card shape
-(rounded corners, print trim). Foil PNGs are in `public/card-creator/rarity/`. They are 325 x 324 and
-421 x 614 sources stretched to the artwork box / full card, so they are softer than the PSD layers.
-Provenance: taken from duelingnexus.com's Yu-Gi-Oh card maker at the project owner's direction under
-a fair-use position; no licence or permission was obtained and credit is undecided. Revisit before any
-wider promotion of the site. Rarity does not change the sticker or title colour automatically.
+The Yu-Gi-Oh Rarity dropdown (Secret, Mosaic, Shatterfoil) and its foil images were removed at the owner's
+request because they did not print well. The corner sticker is unaffected.
 
 ## Anime style (2026-11-21)
 
@@ -161,7 +149,7 @@ Anime cards carry no name, type, effect or footer text: they show the artwork (a
 frame, attribute (or Spell/Trap symbol), stars along the bottom, ATK and DEF in the frame's boxes, and for Link
 the glowing arrow markers with "L-n" in the DEF box. The editor hides the text fields in this mode (entries are
 kept if you switch back) and `validateCard` ignores them, so hidden text can never block a download.
-Rarity, artwork crop and export modes work as for TCG cards.
+Artwork crop and export modes work as for TCG cards.
 
 - The anime frame is the whole card: it is stretched over the entire canvas with no separate black border, and
   there is no corner sticker (the sticker option is hidden in anime mode).

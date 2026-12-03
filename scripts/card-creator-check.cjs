@@ -38,7 +38,7 @@ function localModule(name) {
     if (target.endsWith('link.json')) return JSON.parse(linkJson);
     if (target.endsWith('spell.json')) return JSON.parse(spellJson);
     if (target.endsWith('trap.json')) return JSON.parse(trapJson);
-    if (/lib\/card-creator\/(token|obelisk|slifer|ra|rarity|anime)\.json$/.test(target)) return JSON.parse(fs.readFileSync(path.join(root,target),'utf8'));
+    if (/lib\/card-creator\/(token|obelisk|slifer|ra|anime|grandmaster)\.json$/.test(target)) return JSON.parse(fs.readFileSync(path.join(root,target),'utf8'));
     if (!compiled[target]) throw new Error('Unexpected test dependency: '+target);
     return localModule(target);
   };
@@ -53,7 +53,7 @@ if (process.argv.includes('--serve')) {
   for (const [name,code] of Object.entries(compiled)) bundle += `modules[${JSON.stringify(name)}]=(require,module,exports)=>{${code}\n};\n`;
   bundle += `const cache={};function load(name){if(cache[name])return cache[name].exports;const m={exports:{}};cache[name]=m;
     function req(p){if(p==='react')return window.React;const a=name.split('/');a.pop();for(const v of p.split('/')){if(v==='..')a.pop();else if(v!=='.')a.push(v);}const key=a.join('/');
-    if(key.endsWith('normal.json'))return ${json};if(key.endsWith('effect.json'))return ${effectJson};if(key.endsWith('fusion.json'))return ${fusionJson};if(key.endsWith('ritual.json'))return ${ritualJson};if(key.endsWith('synchro.json'))return ${synchroJson};if(key.endsWith('xyz.json'))return ${xyzJson};if(key.endsWith('link.json'))return ${linkJson};if(key.endsWith('spell.json'))return ${spellJson};if(key.endsWith('trap.json'))return ${trapJson};${['token','obelisk','slifer','ra','rarity','anime'].map(n=>`if(key.endsWith('/${n}.json'))return ${fs.readFileSync(path.join(root,`lib/card-creator/${n}.json`),'utf8')};`).join('')}if(key.endsWith('editor-shared.module.css'))return {__esModule:true,default:${JSON.stringify(classes)}};return load(key);}
+    if(key.endsWith('normal.json'))return ${json};if(key.endsWith('effect.json'))return ${effectJson};if(key.endsWith('fusion.json'))return ${fusionJson};if(key.endsWith('ritual.json'))return ${ritualJson};if(key.endsWith('synchro.json'))return ${synchroJson};if(key.endsWith('xyz.json'))return ${xyzJson};if(key.endsWith('link.json'))return ${linkJson};if(key.endsWith('spell.json'))return ${spellJson};if(key.endsWith('trap.json'))return ${trapJson};${['token','obelisk','slifer','ra','anime','grandmaster'].map(n=>`if(key.endsWith('/${n}.json'))return ${fs.readFileSync(path.join(root,`lib/card-creator/${n}.json`),'utf8')};`).join('')}if(key.endsWith('editor-shared.module.css'))return {__esModule:true,default:${JSON.stringify(classes)}};return load(key);}
     modules[name](req,m,m.exports);return m.exports;}
     ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(load('app/card-creator/yugioh/CardEditor').default));`;
   const server = http.createServer((req,res)=>{
@@ -80,8 +80,10 @@ if (process.argv.includes('--serve')) {
 } else {
   const {test} = require('node:test');
   const assert = require('node:assert/strict');
-  const {defaults,validateCard,graphics,assets,fields,layoutFields,fieldText,typeText,formattedTypeText,templates,template,attributeNames,NO_ATTRIBUTE,isTemplateId,rarities,rarityFoils,animeSupported,isAnime,animeParts} = localModule('lib/card-creator/model');
+  const {defaults,validateCard,graphics,assets,fields,layoutFields,fieldText,typeText,formattedTypeText,templates,template,attributeNames,NO_ATTRIBUTE,isTemplateId,animeSupported,isAnime,animeParts,retypeMonsterType} = localModule('lib/card-creator/model');
   const plain={...defaults,sticker:false,stickerColor:'silver',editionPosition:'bottom'}; // defaults now ship with a gold sticker and set-line edition
+  // The type line is drawn exactly as typed; choosing a template adds its suffix to the typed value.
+  const retyped=templateId=>({...defaults,templateId,monster_type:retypeMonsterType(defaults.monster_type,'normal',templateId)});
   const {fontStyle} = localModule('lib/card-creator/fonts');
   test('Effect swaps only the frame, uses upright text and adds one type suffix',()=>{
     const effect={...defaults,templateId:'effect'};
@@ -90,8 +92,10 @@ if (process.argv.includes('--serve')) {
     assert.equal(normalAssets.filter(a=>!effectAssets.some(b=>a.url===b.url)).length,1);
     assert.ok(effectAssets.includes(assets[templates.effect.frameId]));
     assert.ok(!effectAssets.includes(assets[templates.normal.frameId]));
-    assert.equal(typeText(effect),'WARRIOR / EFFECT');
-    assert.equal(typeText({...effect,monster_type:'WARRIOR / EFFECT'}),'WARRIOR / EFFECT');
+    assert.equal(typeText(effect),'WARRIOR');
+    assert.equal(typeText(retyped('effect')),'WARRIOR / EFFECT');
+    assert.equal(retypeMonsterType('WARRIOR / EFFECT','normal','effect'),'WARRIOR / EFFECT');
+    assert.equal(retypeMonsterType('WARRIOR / EFFECT','effect','normal'),'WARRIOR');
     assert.equal(typeText(defaults),'WARRIOR');
     assert.equal(formattedTypeText(defaults),'[WARRIOR]');
     assert.deepEqual(fontStyle('lore',{effect:'MatrixBook'},'effect'),{family:'"MatrixBook"',prefix:''});
@@ -103,7 +107,7 @@ if (process.argv.includes('--serve')) {
     const selected=graphics(fusion);
     assert.ok(selected.includes(assets[templates.fusion.frameId]));
     assert.ok(!selected.includes(assets[templates.normal.frameId]));
-    assert.equal(typeText(fusion),'WARRIOR / FUSION / EFFECT');
+    assert.equal(typeText(retyped('fusion')),'WARRIOR / FUSION / EFFECT');
     assert.deepEqual(templates.fusion.materialsRegion,[65,924,748,955]);
     assert.deepEqual(templates.fusion.effectRegion,[65,956,748,1075]);
     assert.ok(validateCard({...fusion,summon_materials:'x'.repeat(201)}).summon_materials);
@@ -114,7 +118,7 @@ if (process.argv.includes('--serve')) {
     const selected=graphics(ritual);
     assert.ok(selected.includes(assets[templates.ritual.frameId]));
     assert.ok(!selected.includes(assets[templates.normal.frameId]));
-    assert.equal(typeText(ritual),'WARRIOR / RITUAL / EFFECT');
+    assert.equal(typeText(retyped('ritual')),'WARRIOR / RITUAL / EFFECT');
     assert.equal(templates.ritual.description,'effect');
     assert.equal(templates.ritual.maxSize,25);
     assert.equal(templates.ritual.materialsRegion,undefined);
@@ -128,7 +132,7 @@ if (process.argv.includes('--serve')) {
       assert.ok(!selected.includes(assets[templates.normal.frameId]),id);
       assert.equal(templates[id].description,'effect');
       assert.equal(templates[id].typeSuffix,suffix);
-      assert.equal(typeText(card),`WARRIOR / ${suffix}`);
+      assert.equal(typeText(retyped(id)),`WARRIOR / ${suffix}`);
       assert.deepEqual(validateCard(card),{});
       assert.ok(fs.existsSync(path.join(root,'public',assets[templates[id].frameId].url)),id);
       frames.add(templates[id].frameId);
@@ -152,22 +156,6 @@ if (process.argv.includes('--serve')) {
       }
     }
     assert.ok(validateCard({...defaults,attribute:'Plasma'}).attribute);
-  });
-  test('Rarity offers None, Secret, Mosaic and Shatterfoil with the right foil layers',()=>{
-    assert.deepEqual(rarities.map(option=>option.key),['none','secret','mosaic','shatter']);
-    assert.equal(defaults.rarity,'none');
-    const foils=key=>rarityFoils({...defaults,rarity:key});
-    assert.deepEqual(foils('none'),{picture:undefined,card:undefined});
-    assert.ok(foils('secret').picture&&!foils('secret').card);
-    assert.ok(foils('mosaic').picture&&foils('mosaic').card);
-    assert.ok(!foils('shatter').picture&&foils('shatter').card);
-    assert.equal(foils('mosaic').picture,foils('secret').picture);
-    assert.notEqual(foils('mosaic').card,foils('shatter').card);
-    assert.ok(!validateCard({...defaults,rarity:'mosaic'}).rarity);
-    assert.ok(validateCard({...defaults,rarity:'ultra'}).rarity);
-    // Foils are drawn by the renderer, never added to the template graphics.
-    const base=graphics(defaults).map(a=>a.url);
-    assert.deepEqual(graphics({...defaults,rarity:'mosaic'}).map(a=>a.url),base);
   });
   test('Anime style applies only where a frame exists and draws only artwork, attribute, level and stats',()=>{
     const {animeStarPositions}=localModule('lib/card-creator/anime');
@@ -203,11 +191,13 @@ if (process.argv.includes('--serve')) {
     assert.ok(!urls.includes(borderUrl));
     assert.ok(!requiredGraphicUrls({...defaults,style:'anime',templateId:'effect',sticker:true}).some(url=>/b10ffa23|goldsticker/i.test(url)));
     assert.ok(requiredGraphicUrls({...defaults,style:'tcg'}).includes(borderUrl));
-    // Stars run right to left, stay inside the frame and never exceed 12.
+    // Stars are listed left to right, stay inside the frame and never exceed 12.
     for(const level of [1,4,10,11,12]){
       const xs=animeStarPositions(level);
       assert.equal(xs.length,level);
-      assert.deepEqual(xs,[...xs].sort((a,b)=>b-a));
+      assert.deepEqual(xs,[...xs].sort((a,b)=>a-b));
+      // Short rows are centred on the 421 px wide design.
+      if(level<=4)assert.equal((xs[0]+xs[xs.length-1]+28)/2,210.5,String(level));
       assert.ok(Math.min(...xs)>=0&&Math.max(...xs)+28<=421,String(level));
     }
     assert.equal(animeStarPositions(0).length,0);
@@ -218,7 +208,7 @@ if (process.argv.includes('--serve')) {
     const selected=graphics(synchro);
     assert.ok(selected.includes(assets[templates.synchro.frameId]));
     assert.ok(!selected.includes(assets[templates.normal.frameId]));
-    assert.equal(typeText(synchro),'WARRIOR / SYNCHRO / EFFECT');
+    assert.equal(typeText(retyped('synchro')),'WARRIOR / SYNCHRO / EFFECT');
     assert.deepEqual(templates.synchro.materialsRegion,[65,924,748,955]);
     assert.deepEqual(templates.synchro.effectRegion,[65,956,748,1075]);
     assert.equal(templates.synchro.maxSize,21);
@@ -228,7 +218,7 @@ if (process.argv.includes('--serve')) {
     const selected=graphics(xyz),rankIds=templates.xyz.rankIds;
     assert.equal(rankIds.length,12);
     assert.ok(selected.includes(assets[templates.xyz.frameId]));
-    assert.equal(typeText(xyz),'WARRIOR / XYZ / EFFECT');
+    assert.equal(typeText(retyped('xyz')),'WARRIOR / XYZ / EFFECT');
     assert.deepEqual(selected.filter(asset=>rankIds.some(id=>assets[id]===asset)).map(asset=>asset.bounds[0]),[83,137,191,245]);
     assert.ok(!selected.includes(assets[templates.normal.frameId]));
     assert.deepEqual(templates.xyz.materialsRegion,[65,924,748,955]);
@@ -238,7 +228,7 @@ if (process.argv.includes('--serve')) {
     const selected=graphics(link),spec=templates.link;
     assert.ok(selected.includes(assets[spec.frameId]));
     assert.ok(selected.includes(assets[spec.linkLabelId]));
-    assert.equal(typeText(link),'WARRIOR / LINK / EFFECT');
+    assert.equal(typeText(retyped('link')),'WARRIOR / LINK / EFFECT');
     assert.equal(selected.filter(asset=>spec.arrows.some(arrow=>assets[arrow.id]===asset)).length,3);
     assert.ok(spec.arrows.filter(arrow=>link.linkArrows.includes(arrow.key)).every(arrow=>selected.includes(assets[arrow.id])));
     assert.equal(spec.hideLevels,true);
@@ -274,7 +264,7 @@ if (process.argv.includes('--serve')) {
     for(const id of ['attack','defense'])assert.deepEqual(fontStyle(id,fonts),{family:'"Matrix"',prefix:'700 '});
     for(const id of ['serial','set_id','credit'])assert.deepEqual(fontStyle(id,fonts),{family:'"Times New Roman", serif',prefix:'400 '});
     assert.deepEqual(fontStyle('edition',fonts),{family:'"Stone"',prefix:'600 '});
-    for(const [value,expected] of [['Creator','©CREATOR'],[' Creator','© CREATOR'],['© Creator','© CREATOR'],[' © © Creator ','© CREATOR'],['©Creator','©CREATOR'],['  ','']])assert.equal(fieldText('credit',value),expected);
+    for(const [value,expected] of [['Creator','©Creator'],[' Creator','© Creator'],['© Creator','© Creator'],[' © © Creator ','© Creator'],['©CREATOR','©CREATOR'],['  ','']])assert.equal(fieldText('credit',value),expected);
     assert.equal(fieldText('monster_type','beast-warrior'),'[BEAST-WARRIOR]');
     assert.deepEqual(fontStyle('lore',{lore:'StoneItalic'}),{family:'"StoneItalic"',prefix:'italic '});
     assert.equal(fieldText('credit',' '),'');
@@ -357,8 +347,25 @@ if (process.argv.includes('--serve')) {
     assert.ok(validateCard({...defaults,attribute:'Spell'}).attribute);
     assert.ok(!validateCard({...defaults,attack:'?'}).attack);
   });
+  test('Grand Master swaps symbols and stars, drops the sticker and validates the limited number',()=>{
+    const gm={...defaults,style:'grandmaster'};
+    const urls=graphics(gm).map(a=>a.url);
+    assert.ok(urls.includes('/card-creator/grandmaster/dark.png'));
+    assert.equal(urls.filter(u=>u==='/card-creator/grandmaster/star.png').length,gm.level);
+    assert.equal(graphics(gm).length,graphics(defaults).length);
+    assert.equal(graphics({...gm,sticker:false}).length,graphics(gm).length-1);
+    for(const id of ['spell','trap']) assert.ok(graphics({...gm,templateId:id}).some(a=>a.url===`/card-creator/grandmaster/${id}.png`));
+    assert.ok(graphics({...gm,templateId:'xyz'}).every(a=>!a.url.endsWith('/star.png')));
+    assert.ok(graphics({...defaults,style:'extended'}).every(a=>!a.url.includes('/grandmaster/')));
+    const edition=card=>layoutFields(card).find(f=>f.id==='edition').bounds;
+    assert.deepEqual(edition(gm),[222,1127,375,1153]);
+    assert.notDeepEqual(edition({...gm,fullArtEditionPosition:'set-line'}),edition(gm));
+    assert.deepEqual(edition({...defaults,style:'extended'}),fields.find(f=>f.id==='edition').bounds);
+    for(const ok of ['','1','42','100']) assert.ok(!validateCard({...gm,limitedNumber:ok}).limitedNumber);
+    for(const bad of ['0','101','007','a']) assert.ok(validateCard({...gm,limitedNumber:bad}).limitedNumber);
+  });
   test('graphics are ordered and exclude private dynamic text/artwork',()=>{
-    assert.equal(Object.keys(assets).length,88);
+    assert.equal(Object.keys(assets).length,98);
     const selected=graphics({...defaults,level:12,sticker:true});
     assert.equal(selected.length,19);
     assert.deepEqual(selected.map(a=>a.z),selected.map(a=>a.z).sort((a,b)=>a-b));

@@ -1,11 +1,22 @@
-import { assets, cardTemplate, typeText, formattedTypeText, fieldText, layoutFields, animeParts, graphics, isAnime, labels, rarityFoils, rect, template, validateCard, type Asset, type Card, type Field, type Issues } from './model';
+import { assets, cardTemplate, typeText, formattedTypeText, fieldText, layoutFields, animeParts, graphics, grandmasterAsset, isAnime, isFullArt, isGrandmaster, limitedText, labels, rect, template, validateCard, type Asset, type Card, type Field, type Issues } from './model';
 import { coverCrop, wrapText } from './layout';
 import { fontStyle, type CardFonts } from './fonts';
 import { drawAnime } from './anime';
 
+const GRANDMASTER_LAYERS = ['artbox', 'textbox', 'border'] as const;
+/** Where the text box sits on every TCG frame, and how much of the frame's own box covers full art. */
+const TEXTBOX = [46, 876, 766, 1123] as const;
+const TEXTBOX_EDGE = 10;
+const TEXTBOX_OPACITY = 0.72;
+const GRANDMASTER_TEXTBOX_OPACITY = 0.58;
+const GOLD = '#f2c94c';
 const CREDIT_HORIZONTAL_SCALE = 0.93;
-/** Narrowest horizontal squeeze (60%) a card name may take before its font size is reduced. */
-const NAME_SQUEEZE_FLOOR = 0.6;
+/** Most rows of card text; longer text shrinks until it fits within them. */
+const MAX_TEXT_ROWS = 7;
+/** From this many rows the text is small, so it is thickened with an outline this wide (fraction of the font size).
+ * The card text fonts have no semibold face. */
+const HEAVY_TEXT_ROWS = 6;
+const HEAVY_TEXT_STROKE = 0.022;
 
 export type Images = Record<string, HTMLImageElement>;
 
@@ -42,9 +53,7 @@ export function requiredGraphicUrls(card: Card): string[] {
   const borderId = template.fixed.find(item => item.role === 'border')?.layer_id;
   const border = borderId ? assets[borderId] : undefined;
   if (border && !anime) urls.push(border.url);
-  const foils = rarityFoils(card);
-  if (foils.picture) urls.push(foils.picture.url);
-  if (foils.card) urls.push(foils.card.url);
+  if (isGrandmaster(card)) urls.push(...GRANDMASTER_LAYERS.map(name => grandmasterAsset(name).url));
   return [...new Set(urls)];
 }
 
@@ -67,7 +76,8 @@ function drawText(ctx: CanvasRenderingContext2D, field: Field, raw: string, font
   const style = fontStyle(field.id,fonts,selected.description);
   const maxSize = field.id === 'name' ? (fonts.name ? 86 : 54) : multiline ? selected.maxSize : field.id === 'monster_type' ? (selected.typeMaxSize ?? 31)
     : field.id === 'attack' || field.id === 'defense' ? (fonts.name ? 42 : 34) : field.id === 'credit' ? 22 : 26;
-  const minSize = field.id === 'name' ? 24 : multiline ? 20 : 16;
+  // A card name never gets shorter: it keeps one size and is only squeezed horizontally.
+  const minSize = field.id === 'name' || field.id === 'credit' ? maxSize : multiline ? 12 : 16;
   for (let size = maxSize; size >= minSize; size--) {
     ctx.font = `${style.prefix}${size}px ${style.family}`;
     if (field.id === 'monster_type') {
@@ -115,10 +125,11 @@ function drawText(ctx: CanvasRenderingContext2D, field: Field, raw: string, font
       return Math.max(metric.width, metric.actualBoundingBoxLeft + metric.actualBoundingBoxRight);
     };
     // Match the PSD's near-98% horizontal scale and justified paragraph setting.
-    // The credit line is condensed horizontally to resemble the printed card.
-    // Long names are condensed horizontally (same height) before the font size is reduced.
-    const nameScale = field.id === 'name' ? Math.min(1, Math.max(NAME_SQUEEZE_FLOOR, width / Math.max(1, measure(text.replace(/\s+/g, ' '))))) : 1;
-    const textScale = multiline ? selected.horizontalScale : field.id === 'credit' ? CREDIT_HORIZONTAL_SCALE : nameScale;
+    // The credit line is condensed horizontally to resemble the printed card, and further when it is long.
+    // Long names are condensed horizontally and keep their full height.
+    const nameScale = field.id === 'name' ? Math.min(1, width / Math.max(1, measure(text.replace(/\s+/g, ' ')))) : 1;
+    const squeeze = () => Math.min(CREDIT_HORIZONTAL_SCALE, width / Math.max(1, measure(text.replace(/[\r\n]+/g, ' '))));
+    const textScale = multiline ? selected.horizontalScale : field.id === 'credit' ? squeeze() : nameScale;
     const lineWidth = width/textScale;
     let lines: string[];
     const paragraphEnds: number[] = [];
@@ -127,15 +138,21 @@ function drawText(ctx: CanvasRenderingContext2D, field: Field, raw: string, font
       else lines=[text.replace(/[\r\n]+/g, ' ')];
     }
     catch { continue; }
-    const sample = ctx.measureText(multiline ? 'Mg' : text);
+    // The name is placed from a fixed capital so its size and baseline do not depend on its letters.
+    const sample = ctx.measureText(multiline ? 'Mg' : field.id === 'name' || field.id === 'credit' ? 'H' : text);
     const ascent = Math.max(sample.actualBoundingBoxAscent, ...lines.map(s => ctx.measureText(s).actualBoundingBoxAscent));
     const descent = Math.max(sample.actualBoundingBoxDescent, ...lines.map(s => ctx.measureText(s).actualBoundingBoxDescent));
     const advance = Math.max(size * (multiline ? selected.lineHeight : 1.15), ascent + descent + 1);
     const used = ascent + descent + (lines.length-1)*advance;
-    if (used > height || lines.some(s => measure(s) > lineWidth)) continue;
+    if (multiline && lines.length > MAX_TEXT_ROWS) continue;
+    // The 0.5 px allowance absorbs rounding when a name is squeezed to exactly the full width.
+    if ((field.id !== 'name' && field.id !== 'credit' && used > height) || lines.some(s => measure(s) > lineWidth + 0.5)) continue;
     ctx.fillStyle = color;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
+    const heavy = multiline && lines.length >= HEAVY_TEXT_ROWS;
+    if (heavy) { ctx.strokeStyle = color; ctx.lineWidth = size * HEAVY_TEXT_STROKE; ctx.lineJoin = 'round'; }
+    const paint = (s: string, px: number, py: number) => { ctx.fillText(s,px,py); if (heavy) ctx.strokeText(s,px,py); };
     lines.forEach((line, index) => {
       const metric = ctx.measureText(line);
       const x = field.align === 'right' ? right - Math.max(metric.width, metric.actualBoundingBoxRight) : left + Math.max(0, metric.actualBoundingBoxLeft);
@@ -145,8 +162,8 @@ function drawText(ctx: CanvasRenderingContext2D, field: Field, raw: string, font
         const words=line.split(' ');
         if(!paragraphEnds.includes(index) && words.length>1){
           const space=(lineWidth-words.reduce((sum,word)=>sum+ctx.measureText(word).width,0))/(words.length-1);
-          let offset=0;for(const word of words){ctx.fillText(word,offset,0);offset+=ctx.measureText(word).width+space;}
-        }else ctx.fillText(line,Math.max(0,metric.actualBoundingBoxLeft),0);
+          let offset=0;for(const word of words){paint(word,offset,0);offset+=ctx.measureText(word).width+space;}
+        }else paint(line,Math.max(0,metric.actualBoundingBoxLeft),0);
         ctx.restore();
       }else if(textScale!==1){
         ctx.save();ctx.scale(textScale,1);
@@ -159,11 +176,46 @@ function drawText(ctx: CanvasRenderingContext2D, field: Field, raw: string, font
   return false;
 }
 
-/** Whole-card foil sheet; source-atop keeps it inside the card's own shape, so rounded corners stay clean. */
-function paintCardFoil(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, foil: HTMLImageElement | undefined): void {
-  if (!foil) return;
-  ctx.save(); ctx.globalCompositeOperation = 'source-atop';
-  ctx.drawImage(foil, 0, 0, canvas.width, canvas.height);
+function drawAsset(ctx: CanvasRenderingContext2D, asset: Asset, images: Images): void {
+  const image = images[asset.url];
+  if (!image) throw new Error('A card graphic is missing.');
+  const [x,y,r,b] = rect(asset.bounds);
+  ctx.drawImage(image,x,y,r-x,b-y);
+}
+
+/** Everything between the frame and the symbols on full-art cards: background colour, art, text box and Grand Master border. */
+function drawFullArt(ctx: CanvasRenderingContext2D, card: Card, images: Images, frame: HTMLImageElement, frameBounds: Asset['bounds'], artwork: ImageBitmap | null, errors: Issues): void {
+  const grandmaster = isGrandmaster(card);
+  const { width, height } = ctx.canvas;
+  const [left, top, right, bottom] = rect(template.artwork);
+  ctx.save();
+  ctx.fillStyle = errors.artBackground ? '#e8e1d4' : card.artBackground;
+  ctx.fillRect(left,top,right-left,bottom-top);
+  if (grandmaster) drawAsset(ctx, grandmasterAsset('artbox'), images);
+  if (artwork) {
+    const crop = errors.artwork ? coverCrop(artwork.width,artwork.height,width,height)
+      : coverCrop(artwork.width,artwork.height,width,height,card.artX,card.artY,card.artZoom);
+    ctx.drawImage(artwork,...crop,0,0,width,height);
+  } else {
+    ctx.fillStyle = '#70675b'; ctx.font = '26px Georgia, serif'; ctx.textAlign='center';
+    ctx.fillText('Your artwork', (left+right)/2, (top+bottom)/2);
+  }
+  // The frame's own text box, see-through so the art shows faintly beneath the text.
+  const [x,y,r,b] = TEXTBOX;
+  const [frameX, frameY] = rect(frameBounds);
+  // The rainbow border is thinner than the frame's, so its panel reaches closer to the outside.
+  const edge = grandmaster ? 4 : TEXTBOX_EDGE;
+  const patch = (px: number, py: number, w: number, h: number) => ctx.drawImage(frame,px-frameX,py-frameY,w,h,px,py,w,h);
+  ctx.globalAlpha = grandmaster ? GRANDMASTER_TEXTBOX_OPACITY : TEXTBOX_OPACITY;
+  patch(x+edge, y+edge, r-x-2*edge, b-y-2*edge);
+  ctx.globalAlpha = 1;
+  if (grandmaster) {
+    drawAsset(ctx, grandmasterAsset('textbox'), images);
+    drawAsset(ctx, grandmasterAsset('border'), images);
+  } else {
+    patch(x, y, r-x, edge); patch(x, b-edge, r-x, edge);
+    patch(x, y+edge, edge, b-y-2*edge); patch(r-edge, y+edge, edge, b-y-2*edge);
+  }
   ctx.restore();
 }
 
@@ -176,20 +228,16 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
   ctx.clearRect(0,0,canvas.width,canvas.height);
   const errors = validateCard(card);
   const selected = cardTemplate(card);
-  const foils = rarityFoils(card);
-  const pictureFoil = foils.picture ? images[foils.picture.url] : undefined;
-  const cardFoil = foils.card ? images[foils.card.url] : undefined;
-  if ((foils.picture && !pictureFoil) || (foils.card && !cardFoil)) throw new Error('A card graphic is missing.');
   const anime = animeParts(card);
   if (anime) {
-    drawAnime(ctx, card, anime, images, artwork, errors, fonts, overlay, { picture: pictureFoil });
-    paintCardFoil(ctx, canvas, cardFoil);
+    drawAnime(ctx, card, anime, images, artwork, errors, fonts, overlay);
     return errors;
   }
   // Source order places artwork above the outer border and beneath the frame.
   const [left, top, right, bottom] = rect(template.artwork);
+  const fullArt = isFullArt(card);
   for (const asset of graphics({ ...card, level: errors.level ? 1 : card.level })) {
-    if (asset.url === assets[selected.frameId]?.url) {
+    if (!fullArt && asset.url === assets[selected.frameId]?.url) {
       ctx.save();
       ctx.beginPath(); ctx.rect(left,top,right-left,bottom-top); ctx.clip();
       if (artwork) {
@@ -201,8 +249,6 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
         ctx.fillStyle = '#70675b'; ctx.font = '26px Georgia, serif'; ctx.textAlign='center';
         ctx.fillText('Your artwork', (left+right)/2, (top+bottom)/2);
       }
-      // Picture foil sits over the artwork only (clip still active) and under the frame.
-      if (pictureFoil) { ctx.globalCompositeOperation = 'color-dodge'; ctx.drawImage(pictureFoil,left,top,right-left,bottom-top); }
       ctx.restore();
     }
     const image = images[asset.url];
@@ -210,6 +256,7 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
     const [x,y,r,b] = rect(asset.bounds);
     ctx.globalAlpha=asset.opacity;
     ctx.drawImage(image,x,y,r-x,b-y);
+    if (fullArt && asset.url === assets[selected.frameId]?.url) drawFullArt(ctx, card, images, image, asset.bounds, artwork, errors);
   }
   ctx.globalAlpha=1;
   const fields = layoutFields(card).filter(field=>!(selected.hideLevels&&field.id==='defense')).map(field=>field.id==='lore' && selected.effectRegion ? {...field,bounds:selected.effectRegion} : field);
@@ -219,19 +266,28 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
   }
   for (const field of fields) {
     // Xyz frames are dark, so the official print uses white for the bottom-line fields.
-    const whiteOnXyz = card.templateId === 'xyz' && ['edition', 'credit', 'set_id', 'serial'].includes(field.id);
-    const color = whiteOnXyz ? '#ffffff' : field.id === 'name' && !errors.titleColor ? card.titleColor : '#14100b';
+    const footer = ['edition', 'credit', 'set_id', 'serial'].includes(field.id);
+    const whiteOnXyz = card.templateId === 'xyz' && footer;
+    // Full-art cards may recolor the bottom lines; the Grand Master limited number stays gold.
+    const footerColor = footer && isFullArt(card) && !errors.footerColor ? card.footerColor : '';
+    const color = footerColor ? footerColor : whiteOnXyz ? '#ffffff' : field.id === 'name' && !errors.titleColor ? card.titleColor : '#14100b';
+    const limited = field.id==='serial' && isGrandmaster(card);
+    ctx.save();
+    if (limited) {
+      if (!errors.limitedNumber) drawText(ctx,field,limitedText(card),fonts,GOLD,selected);
+      ctx.restore(); continue;
+    }
     const text=field.id==='monster_type' ? selected.category ? formattedTypeText(card) : typeText(card) : card[field.id];
     if (!errors[field.id] && !drawText(ctx,field,text,fonts,color,selected)) errors[field.id]=`${field.id==='lore' && card.templateId!=='normal' ? selected.category ? 'Card text' : 'Effect text' : labels[field.id]} does not fit. Shorten the text.`;
+    ctx.restore();
   }
   if(selected.linkLabelId&&!errors.linkArrows){
     ctx.fillStyle='#14100b';ctx.font='700 29px Arial, sans-serif';ctx.textAlign='right';ctx.textBaseline='alphabetic';
     ctx.fillText(String(card.linkArrows.length),746,1107);
   }
-  paintCardFoil(ctx, canvas, cardFoil);
   if (overlay) {
     ctx.strokeStyle='#cf2828'; ctx.lineWidth=2;
-    const guides=[template.artwork,...fields.map(f=>f.bounds),...(selected.materialsRegion?[selected.materialsRegion]:[])];
+    const guides=[fullArt?[0,0,canvas.width,canvas.height]:template.artwork,...fields.map(f=>f.bounds),...(selected.materialsRegion?[selected.materialsRegion]:[])];
     for (const bounds of guides) {
       const [x,y,r,b]=rect(bounds); ctx.strokeRect(x,y,r-x,b-y);
     }
