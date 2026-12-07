@@ -1,7 +1,7 @@
 /** What the Yu-Gi-Oh creator hands to the grid splitter (see docs/card-grid-splitter.md). */
 import { cardTemplate, isAnime, type Card } from './model';
 import type { SplitDetails } from '../card-split/compose';
-import type { PieceText } from '../card-split/piece-text';
+import { HIDDEN_TEXT, type PieceText } from '../card-split/piece-text';
 
 const TEXT_KEYS = ['name', 'attack', 'defense'] as const;
 
@@ -18,9 +18,12 @@ export function splitTextFields(card: Card): { key: (typeof TEXT_KEYS)[number]; 
 
 export function withPieceText(card: Card, text: PieceText | undefined): Card {
   const piece = { ...card };
-  for (const key of TEXT_KEYS) if (text?.[key]) piece[key] = text[key];
+  for (const key of TEXT_KEYS) if (text?.[key]) piece[key] = text[key] === HIDDEN_TEXT ? '' : text[key];
   return piece;
 }
+
+/** The "ATK/" and "DEF/" labels to leave off along with a hidden value. */
+export const hiddenLabels = (text: PieceText | undefined) => (['attack', 'defense'] as const).filter(key => text?.[key] === HIDDEN_TEXT);
 
 /** The corners of the simple border: name and level on top, ATK and DEF below. */
 export function splitDetails(card: Card): SplitDetails {

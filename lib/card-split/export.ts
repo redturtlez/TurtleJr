@@ -18,7 +18,7 @@ export interface SplitJob {
    * The "Every card" frames, by piece name, since each card may have its own text. `clean` is the same frame without
    * small print, used only to extend the card into its bleed.
    */
-  pieceOverlays: Map<string, { overlay: CanvasImageSource; clean: CanvasImageSource; underlay?: CanvasImageSource | null }> | null;
+  pieceOverlays: Map<string, { overlay: CanvasImageSource; clean: CanvasImageSource; underlay?: CanvasImageSource | null; bare?: boolean }> | null;
   /** The game's own bleed treatment for a single framed card (the "Every card" look). */
   framedBleed: (target: HTMLCanvasElement, trim: HTMLCanvasElement, cleanTrim: HTMLCanvasElement | null, bleed: SplitBleed) => void;
 }
@@ -60,7 +60,7 @@ function extendEdges(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, i
 /** One card at 300 PPI, with `bleed` millimetres added on every side. */
 export function renderPieceCanvas(job: SplitJob, piece: Piece, bleed: SplitBleed): HTMLCanvasElement {
   const own = job.pieceOverlays?.get(piece.name),
-    scene = own ? { ...job.scene, overlay: own.overlay, underlay: own.underlay } : job.scene,
+    scene = own ? { ...job.scene, overlay: own.overlay, underlay: own.underlay, bare: own.bare } : job.scene,
     { layout, look } = scene;
   const size = pieceCanvasSize(layout),
     full = pieceCanvasSize(layout, bleed);

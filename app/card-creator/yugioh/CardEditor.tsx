@@ -16,7 +16,8 @@ import PreviewDock from '../shared/PreviewDock';
 import { useArtDrag, type DragTarget } from '../shared/useArtDrag';
 import AdvancedToggle, { AdvancedHint } from '../shared/AdvancedToggle';
 import SplitPanel from '../shared/SplitPanel';
-import { splitDetails, splitTextFields, withPieceText } from '../../../lib/card-creator/split';
+import { hiddenLabels, splitDetails, splitTextFields, withPieceText } from '../../../lib/card-creator/split';
+import { BARE_KEY, HIDDEN_TEXT } from '../../../lib/card-split/piece-text';
 import type { ImageSize } from '../../../lib/card-split/geometry';
 
 export default function CardEditor() {
@@ -122,8 +123,10 @@ export default function CardEditor() {
     const piece=withPieceText(card,text);
     const graphics=await loadGraphics(requiredGraphicUrls(piece));
     await document.fonts.ready;
-    const issues=renderCard(target,piece,graphics,null,false,fonts,{size,layer:'over'});
-    const problem=Object.entries(issues).find(([id])=>id!=='artwork')?.[1];
+    if(text?.[BARE_KEY]){renderCard(target,piece,graphics,null,false,fonts,{size,layer:'frame'});return null;}
+    const issues=renderCard(target,piece,graphics,null,false,fonts,{size,layer:'over',hideLabels:hiddenLabels(text)});
+    // A hidden ATK or DEF is blank on purpose, so its "not a number" complaint is ignored.
+    const problem=Object.entries(issues).find(([id])=>id!=='artwork'&&text?.[id]!==HIDDEN_TEXT)?.[1];
     if(problem)throw new Error(problem);
     if(isAnime(piece))return null;
     const underlay=document.createElement('canvas');
@@ -366,8 +369,9 @@ export default function CardEditor() {
     <div ref={splitAnchor}>
       {splitOpen&&<SplitPanel game="yugioh" art={artwork} design={splitDesign} details={splitDetails(card)} textFields={splitTextFields(card)}
         fontFamily={fontStyle('name',fonts).family} renderOverlay={renderSplitOverlay}
+        borderShare={anime?12/421:28/813} title={card.name}
         framedBleed={(target,trim,_clean,splitBleed)=>composeCardBleed(target,trim,card,images,splitBleed)}
-        simpleNote={anime?'Uneven grids use a simple border with ATK and DEF, because the card frame would distort.':'Uneven grids use a simple border with your name and card details, because the card frame would distort.'}
+        simpleNote={anime?'Uneven grids show the card border with ATK and DEF, because the card frame would distort.':'Uneven grids show the card border with your name and card details, because the card frame would distort.'}
         windowNote="This card style shows art only in its window. Choose Extended art or Grand Master Rare to see more of the picture."
         onChooseArt={file=>void chooseArtwork(file)} busy={uploading||fontBusy||statBusy||!ready} onClose={()=>setSplitOpen(false)} />}
     </div>

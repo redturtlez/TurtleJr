@@ -24,21 +24,21 @@ import {
   type ImageSize,
   type SplitLook,
 } from "../../../lib/card-split/geometry";
-import { CARD_CORNER_MM, drawPiece, squareFrameCorners, type SplitDetails, type SplitScene } from "../../../lib/card-split/compose";
+import { CARD_CORNER_MM, drawPiece, keepBorderOnly, squareFrameCorners, type SplitDetails, type SplitScene } from "../../../lib/card-split/compose";
 import { exportPiecePdf, exportPieceZip, overlaySize, pdfFits, type SplitBleed, type SplitJob } from "../../../lib/card-split/export";
 import { PAPERS, type PaperId } from "../../../lib/card-sheet/geometry";
 import { DIGITAL_CORNER_RADIUS_MM } from "../../../lib/card-creator/print";
-import { activeText, textKey, type PieceText } from "../../../lib/card-split/piece-text";
+import { BARE_KEY, HIDDEN_TEXT, activeText, textKey, type PieceText } from "../../../lib/card-split/piece-text";
 import styles from "./split.module.css";
 
-type Frame = { overlay: HTMLCanvasElement; underlay: HTMLCanvasElement | null };
+type Frame = { overlay: HTMLCanvasElement; underlay: HTMLCanvasElement | null; bare: boolean };
 
 /** Long side of the preview canvas in pixels: sharp on screen, light enough to redraw while dragging. */
 const PREVIEW_PIXELS = 1500;
 const TABLE_MARGIN_MM = 4;
 const sides = Array.from({ length: MAX_PER_SIDE }, (_, index) => index + 1);
 
-export default function SplitPanel({ game, art, design, details, textFields, fontFamily, renderOverlay, framedBleed, simpleNote, windowNote, onChooseArt, busy, onClose }: {
+export default function SplitPanel({ game, art, design, details, textFields, fontFamily, renderOverlay, framedBleed, borderShare, title, simpleNote, windowNote, onChooseArt, busy, onClose }: {
   game: SplitJob["game"];
   art: ImageBitmap | null;
   design: ArtDesign;
@@ -53,7 +53,11 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
    */
   renderOverlay: (canvas: HTMLCanvasElement, size?: ImageSize, clean?: boolean, text?: PieceText) => Promise<HTMLCanvasElement | null | void>;
   framedBleed: SplitJob["framedBleed"];
-  /** What the simple border of an uneven grid shows. */
+  /** Border width kept on a border-only card, as a share of the card's width. */
+  borderShare: number;
+  /** The card's name, optionally shown on a border-only jumbo card. */
+  title: string;
+  /** What an uneven jumbo grid shows when full details are chosen. */
   simpleNote: string;
   /** Shown under "Every card" when this card style only shows art in its window. */
   windowNote: string;
@@ -75,6 +79,9 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
   const [showGap, setShowGap] = useState(false);
   const [crop, setCrop] = useState<Crop>(DEFAULT_CROP);
   const [perCard, setPerCard] = useState(false);
+  // What the owner picked under "Jumbo card shows", remembered separately for square and uneven grids.
+  const [jumboPick, setJumboPick] = useState<{ card?: boolean; simple?: boolean }>({});
+  const [showTitle, setShowTitle] = useState(false);
   const [overlays, setOverlays] = useState<{ frames: Map<string, Frame>; render: typeof renderOverlay; jumbo: boolean } | null>(null);
   const [pieceText, setPieceText] = useState<Record<string, PieceText>>({});
   const [selected, setSelected] = useState("");
@@ -93,19 +100,34 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
   // only their positions change, so each still carries its edge-to-edge part of the picture.
   const shown = useMemo(() => (!binder && showGap ? splitLayout(game, columns, rows, gap) : layout), [game, columns, rows, binder, showGap, gap, layout]);
   const simple = look === "jumbo" && jumboFrameKind(layout) === "simple";
-  const framed = !simple && !(look === "every" && artOnly);
-  const area = useMemo(() => pictureArea(layout, look, design), [layout, look, design]);
-  const placed = art ? placeImageIn(layout, area, art, crop) : null;
+  const framed = !(look === "every" && artOnly);
+  // A jumbo card is just its border by default, except an uneven Yu-Gi-Oh grid, which starts with full details.
+  const shape = jumboFrameKind(layout);
+  const fullJumbo = jumboPick[shape] ?? (game === "yugioh" && shape === "simple");
+  const setFullJumbo = (value: boolean) => setJumboPick((old) => ({ ...old, [shape]: value }));
+  // Uneven grids cannot take the real frame, so they use the border even when full details are on.
+  const ringOnly = look === "jumbo" && (!fullJumbo || simple);
+  const area = useMemo(
+    () => (look === "jumbo" && !fullJumbo ? { xMm: 0, yMm: 0, widthMm: layout.widthMm, heightMm: layout.heightMm } : pictureArea(layout, look, design)),
+    [layout, look, design, fullJumbo],
+  );
+  const labels: SplitDetails = look === "jumbo" && !fullJumbo ? { title: showTitle ? title : "", titleRight: "", footer: "", footerRight: "" } : details;
+  // A released bitmap reports no size (seen after a development hot reload).
+  const placed = art?.width ? placeImageIn(layout, area, art, crop) : null;
   const jumbo = look === "jumbo";
   const fieldKeys = textFields.map((field) => field.key);
   // Per-card text is opt-in; switching it off keeps what was typed but does not use it.
-  const overriding = style === "every" && perCard && textFields.length > 0;
-  const keyOf = (name: string) => (overriding ? textKey(pieceText[name], fieldKeys) : "{}");
+  const overriding = style === "every" && perCard;
+  const ringKey = JSON.stringify({ [BARE_KEY]: "1" });
+  const keyOf = (name: string) => (ringOnly ? ringKey : overriding ? textKey(pieceText[name], fieldKeys) : "{}");
   // The distinct frames this preview needs, as a string so the effect below runs only when they change.
   const needed = framed ? JSON.stringify([...new Set(layout.pieces.map((piece) => keyOf(piece.name)))]) : "";
   const overlayReady = !framed || (overlays?.render === renderOverlay && overlays.jumbo === jumbo && (JSON.parse(needed) as string[]).every((key) => overlays.frames.has(key)));
   const editing = overriding ? layout.pieces.find((piece) => piece.name === selected) : undefined;
   const edited = layout.pieces.filter((piece) => keyOf(piece.name) !== "{}").length;
+  const bare = !!(editing && pieceText[editing.name]?.[BARE_KEY]);
+  const setPiece = (key: string, value: string) => editing && setPieceText((old) => ({ ...old, [editing.name]: { ...old[editing.name], [key]: value } }));
+  const setBare = (value: boolean) => setPiece(BARE_KEY, value ? "1" : "");
 
   useEffect(() => setCrop(DEFAULT_CROP), [art]);
   useEffect(() => () => URL.revokeObjectURL(downloadUrl.current), []);
@@ -122,9 +144,12 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
         const existing = reusable?.get(key);
         if (existing) return [key, existing];
         const overlay = document.createElement("canvas");
-        const underlay = (await renderOverlay(overlay, size, false, JSON.parse(key) as PieceText)) || null;
-        if (jumbo && roundedFrames) squareFrameCorners(overlay);
-        return [key, { overlay, underlay }];
+        const text = JSON.parse(key) as PieceText,
+          bare = !!text[BARE_KEY];
+        const underlay = (await renderOverlay(overlay, size, false, text)) || null;
+        if ((jumbo || bare) && roundedFrames) squareFrameCorners(overlay);
+        if (bare) keepBorderOnly(overlay, borderShare, roundedFrames);
+        return [key, { overlay, underlay, bare }];
       }),
     ).then(
       (frames) => {
@@ -140,7 +165,7 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
     return () => {
       cancelled = true;
     };
-  }, [needed, renderOverlay, jumbo, roundedFrames, design.width, design.height]);
+  }, [needed, renderOverlay, jumbo, roundedFrames, borderShare, design.width, design.height]);
 
   const tableWidth = shown.widthMm + 2 * TABLE_MARGIN_MM,
     tableHeight = shown.heightMm + 2 * TABLE_MARGIN_MM,
@@ -157,7 +182,7 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
     ctx.fillStyle = "#14161b";
     ctx.fillRect(0, 0, target.width, target.height);
     ctx.scale(pixelsPerMm, pixelsPerMm);
-    const scene = { layout, look, art, placed, area, design, overlay: null, details, fontFamily };
+    const scene = { layout, look, art, placed, area, design, overlay: null, borderShare, details: labels, fontFamily };
     for (const [index, piece] of layout.pieces.entries()) {
       const at = shown.pieces[index]!;
       ctx.save();
@@ -168,7 +193,7 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
       ctx.fillStyle = "#2a2d34";
       ctx.fillRect(0, 0, piece.widthMm, piece.heightMm);
       const frame = framed ? overlays?.frames.get(keyOf(piece.name)) : undefined;
-      drawPiece(ctx, { ...scene, overlay: frame?.overlay ?? null, underlay: frame?.underlay }, piece);
+      drawPiece(ctx, { ...scene, overlay: frame?.overlay ?? null, underlay: frame?.underlay, bare: frame?.bare }, piece);
       if (piece.name === editing?.name) {
         ctx.strokeStyle = "#2ee6a8";
         ctx.lineWidth = 3;
@@ -262,20 +287,27 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
     setExporting(label);
     setExportStatus(`Preparing the ${label}… large grids can take a moment.`);
     try {
-      const scene: SplitScene = { layout, look, art, placed, area, design, overlay: null, details, fontFamily };
+      const scene: SplitScene = { layout, look, art, placed, area, design, overlay: null, borderShare, details: labels, fontFamily };
       let pieceOverlays: SplitJob["pieceOverlays"] = null;
       if (framed) {
         const size = overlaySize(scene);
         const frame = async (clean: boolean, text?: PieceText) => {
-          const overlay = document.createElement("canvas");
+          const overlay = document.createElement("canvas"),
+            bare = !!text?.[BARE_KEY];
           const underlay = (await renderOverlay(overlay, size, clean, text)) || null;
-          return { overlay, underlay };
+          if (bare) {
+            if (roundedFrames) squareFrameCorners(overlay);
+            keepBorderOnly(overlay, borderShare, roundedFrames);
+          }
+          return { overlay, underlay, bare };
         };
         if (look === "jumbo") {
-          const { overlay, underlay } = await frame(false);
-          if (roundedFrames) squareFrameCorners(overlay);
+          const { overlay, underlay, bare } = await frame(false, ringOnly ? { [BARE_KEY]: "1" } : undefined);
+          // A border-only frame was already squared before its middle was cut out.
+          if (roundedFrames && !bare) squareFrameCorners(overlay);
           scene.overlay = overlay;
           scene.underlay = underlay;
+          scene.bare = bare;
         } else {
           const frames = new Map<string, Frame & { clean: HTMLCanvasElement }>();
           pieceOverlays = new Map();
@@ -288,7 +320,7 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
           }
         }
       }
-      const slug = details.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "card";
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "card";
       const baseName = `${slug}-grid-${columns}x${rows}`;
       const blob = await build({ game, scene, pieceOverlays, framedBleed }, baseName);
       URL.revokeObjectURL(downloadUrl.current);
@@ -330,11 +362,24 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
             {choice("split-look", "every", style, setStyle, "Every card", "Each piece has its own frame and details")}
             {choice("split-look", "art", style, setStyle, "Artwork only", "No frames or text on any piece")}
           </fieldset>
-          {style === "every" && textFields.length > 0 && (
+          {jumbo && (
             <fieldset>
-              <legend>Card text</legend>
+              <legend>Jumbo card shows</legend>
+              {choice("split-jumbo", false, fullJumbo, setFullJumbo, "Border only", "The picture fills the card")}
+              {!fullJumbo && (
+                <label className={styles.check}>
+                  <input type="checkbox" checked={showTitle} onChange={(event) => setShowTitle(event.target.checked)} />
+                  Show title
+                </label>
+              )}
+              {choice("split-jumbo", true, fullJumbo, setFullJumbo, "Full card details", "Name, stats and the rest of the card")}
+            </fieldset>
+          )}
+          {style === "every" && (
+            <fieldset>
+              <legend>Individual cards</legend>
               {choice("split-text", false, perCard, setPerCard, "Same on every card", "Each piece copies your card")}
-              {choice("split-text", true, perCard, setPerCard, "Change individual cards", "Give some pieces their own text")}
+              {choice("split-text", true, perCard, setPerCard, "Change individual cards", "Edit, hide or strip back some pieces")}
               {overriding && (
                 <>
                   <p className={styles.note}>Pick a card here or tap it in the preview.</p>
@@ -355,19 +400,33 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
                   {editing && (
                     <>
                       <p className={styles.note}>
-                        Row {editing.row + 1}, column {editing.column + 1}. A blank box keeps your card&apos;s text.
+                        Row {editing.row + 1}, column {editing.column + 1}
                       </p>
-                      {textFields.map((field) => (
-                        <label key={field.key} className={styles.field}>
-                          {field.label}
-                          <input
-                            value={pieceText[editing.name]?.[field.key] ?? ""}
-                            placeholder={field.value}
-                            maxLength={60}
-                            onChange={(event) => setPieceText((old) => ({ ...old, [editing.name]: { ...old[editing.name], [field.key]: event.target.value } }))}
-                          />
-                        </label>
-                      ))}
+                      {choice("split-card-shows", false, bare, setBare, "Frame and text", "A blank box keeps your card's text")}
+                      {choice("split-card-shows", true, bare, setBare, "Border and picture only", "No text or symbols")}
+                      {!bare &&
+                        textFields.map((field) => {
+                          const value = pieceText[editing.name]?.[field.key] ?? "",
+                            hidden = value === HIDDEN_TEXT;
+                          return (
+                            <div key={field.key} className={styles.override}>
+                              <label className={styles.field}>
+                                {field.label}
+                                <input
+                                  value={hidden ? "" : value}
+                                  placeholder={hidden ? "Hidden" : field.value}
+                                  disabled={hidden}
+                                  maxLength={60}
+                                  onChange={(event) => setPiece(field.key, event.target.value)}
+                                />
+                              </label>
+                              <label className={styles.check}>
+                                <input type="checkbox" aria-label={`Hide ${field.label}`} checked={hidden} onChange={(event) => setPiece(field.key, event.target.checked ? HIDDEN_TEXT : "")} />
+                                Hide
+                              </label>
+                            </div>
+                          );
+                        })}
                       <button type="button" disabled={keyOf(editing.name) === "{}"} onClick={() => setPieceText((old) => ({ ...old, [editing.name]: {} }))}>
                         Reset this card
                       </button>
@@ -434,8 +493,8 @@ export default function SplitPanel({ game, art, design, details, textFields, fon
               {isLowResolution(placed) && ` It may look soft. About ${recommended.width} × ${recommended.height} px at 100% zoom prints sharp.`}
             </p>
           )}
-          {jumbo && !simple && <p className={styles.note}>The card frame is enlarged {columns}×, so it prints softer than on a single card{stretch >= 1 ? `, and is stretched ${stretch}% wider to cover the gaps` : ""}.</p>}
-          {simple && <p className={styles.note}>{simpleNote}</p>}
+          {jumbo && fullJumbo && !simple && <p className={styles.note}>The card frame is enlarged {columns}×, so it prints softer than on a single card{stretch >= 1 ? `, and is stretched ${stretch}% wider to cover the gaps` : ""}.</p>}
+          {simple && fullJumbo && <p className={styles.note}>{simpleNote}</p>}
           {style === "every" && !design.rounded && !design.wholeCard && <p className={styles.note}>{windowNote}</p>}
           <fieldset>
             <legend>Download</legend>

@@ -41,6 +41,7 @@ import { useArtDrag, type DragTarget } from "../shared/useArtDrag";
 import { pokemonPreviewGeometry } from "../../../lib/pokemon-card-creator/geometry";
 import AdvancedToggle, { AdvancedHint } from "../shared/AdvancedToggle";
 import SplitPanel from "../shared/SplitPanel";
+import { BARE_KEY, HIDDEN_TEXT } from "../../../lib/card-split/piece-text";
 import type { ImageSize } from "../../../lib/card-split/geometry";
 
 function pokemonPreviewSuffix(card: PokemonCard) {
@@ -99,7 +100,13 @@ export default function PokemonEditor() {
   const renderSplitOverlay = useCallback(
     (target: HTMLCanvasElement, output?: ImageSize, clean?: boolean, text?: Record<string, string>) => {
       const piece = { ...card, ...(clean ? { copyrightText: "" } : {}) };
-      for (const key of ["name", "hp", "move1Name", "move1Damage"] as const) if (text?.[key]) piece[key] = text[key];
+      if (text?.[BARE_KEY]) return renderPokemon(target, piece, null, null, output, { omitArt: true, frameOnly: true });
+      for (const key of ["name", "hp", "move1Name", "move1Damage"] as const) {
+        const value = text?.[key];
+        // A hidden name or HP keeps the zero-width space, so the renderer does not fall back to "Untitled" or a dash.
+        if (value) piece[key] = value === HIDDEN_TEXT && key !== "name" && key !== "hp" ? "" : value;
+      }
+      if (text?.name === HIDDEN_TEXT) piece.subname = piece.suffix = "";
       return renderPokemon(target, piece, null, evolutionArt, output, { omitArt: true });
     },
     [card, evolutionArt],
@@ -715,8 +722,11 @@ export default function PokemonEditor() {
             ]}
             fontFamily="PokemonGill,Arial,sans-serif"
             renderOverlay={renderSplitOverlay}
+            /* How wide each era's plain outer border is on its 745 px frames, so none of the card-type colour comes with it. */
+            borderShare={(card.supertype !== "pokemon" ? 29 : card.era === "ex" || card.era === "exECard" ? 26 : card.era === "xAndYBlackAndWhite" ? 31 : 29) / 745}
+            title={card.name}
             framedBleed={(target, trim, clean, splitBleed) => composePokemonBleed(target, trim, clean, pokemonPrintGeometry(splitBleed))}
-            simpleNote="Uneven grids use a simple border with your name, HP and first attack, because the card frame would distort."
+            simpleNote="Uneven grids show the card border with your name, HP and first attack, because the card frame would distort."
             windowNote="This card style shows art only in its window. Choose a Full Art style to see more of the picture."
             onChooseArt={(file) => void choose(file)}
             busy={busy}

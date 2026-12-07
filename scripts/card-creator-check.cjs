@@ -5,7 +5,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const names = ['lib/card-creator/model','lib/card-creator/layout','lib/card-creator/artwork','lib/card-creator/render','lib/card-creator/anime',
-  'lib/card-creator/fonts','lib/card-creator/print','lib/card-creator/bleed-choice','lib/card-creator/art-drag','lib/card-creator/split','app/card-creator/shared/useArtDrag','lib/card-sheet/shadow-canvas','lib/card-sheet/shadow','lib/card-sheet/geometry',
+  'lib/card-creator/fonts','lib/card-creator/print','lib/card-creator/bleed-choice','lib/card-creator/art-drag','lib/card-creator/split','lib/card-split/piece-text','app/card-creator/shared/useArtDrag','lib/card-sheet/shadow-canvas','lib/card-sheet/shadow','lib/card-sheet/geometry',
   'app/card-creator/yugioh/CardEditor'];
 function source(name) {
   const extension = name.endsWith('CardEditor') ? '.tsx' : '.ts';
@@ -97,6 +97,14 @@ if (process.argv.includes('--serve')) {
     assert.deepEqual(splitDetails({...defaults,templateId:'spell'}),{title:defaults.name,titleRight:'Spell Card',footer:'',footerRight:''});
     const piece=withPieceText(defaults,{attack:'2500',lore:'ignored'});
     assert.deepEqual([piece.attack,piece.name,piece.lore,defaults.attack],['2500',defaults.name,'','0']);
+    const {HIDDEN_TEXT,BARE_KEY,activeText}=localModule('lib/card-split/piece-text');
+    const hidden={name:HIDDEN_TEXT,attack:HIDDEN_TEXT,defense:HIDDEN_TEXT};
+    const bare=withPieceText(defaults,activeText(hidden,['name','attack','defense']));
+    assert.deepEqual([bare.name,bare.attack,bare.defense],['','','']);
+    assert.deepEqual(Object.keys(validateCard(bare)),['attack','defense']); // the editor ignores these for hidden values
+    assert.deepEqual(localModule('lib/card-creator/split').hiddenLabels(hidden),['attack','defense']);
+    assert.deepEqual(activeText({[BARE_KEY]:'1',name:'Typed'},['name']),{[BARE_KEY]:'1'});
+    assert.deepEqual(activeText({[BARE_KEY]:'',name:'  '},['name']),{});
   });
   test('Effect swaps only the frame, uses upright text and adds one type suffix',()=>{
     const effect={...defaults,templateId:'effect'};

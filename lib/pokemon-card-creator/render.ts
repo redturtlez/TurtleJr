@@ -19,6 +19,7 @@ import {
   type PokemonCard,
 } from "./model";
 import { pngWithPrintDensity } from "../card-creator/print";
+import { HIDDEN_TEXT } from "../card-split/piece-text";
 import type { ShadowLevel, ShadowScope } from "../card-sheet/shadow";
 import { liftBitmap, liftCanvas } from "../card-sheet/shadow-canvas";
 import type { CornerStyle } from "../card-creator/bleed-choice";
@@ -118,6 +119,26 @@ export async function preload(card: PokemonCard) {
   await Promise.all([...new Set(paths)].map(image));
 }
 /** Wraps text onto lines; with `outlined`, each line is first stroked with the caller's strokeStyle/lineWidth. */
+/** The "HP" beside the number, left out when the grid splitter hides a card's HP. */
+const hpLabel = (card: PokemonCard) => (card.hp === HIDDEN_TEXT ? "" : "HP");
+/** Paints over the type symbol built into a frame, using the frame's own pixels just left of it. */
+function coverTypeSymbol(ctx: CanvasRenderingContext2D, frame: HTMLImageElement, card: PokemonCard) {
+  const xyEx = card.era === "xAndYBlackAndWhite" && (isXyBlackWhiteExStage(card.stage) || isXyBlackWhiteMegaStage(card.stage));
+  const [x, y, radius] =
+    card.era === "sunAndMoon" ? [680, 59, 27] : card.era === "xAndYBlackAndWhite" ? (xyEx ? [674, 60, 30] : [675, 58, 27]) : card.era === "ex" || card.era === "exECard" ? [682, 61, 30] : [681, 66, 34];
+  // Dual-type frames carry a second symbol to the left.
+  const left = x - radius - (card.era === "ex" && card.exSecondaryType !== "none" ? 2 * radius : 0);
+  const size = frameSourceSize(card);
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(left, y - radius, x + radius - left, 2 * radius, radius);
+  ctx.clip();
+  ctx.clearRect(left, y - radius, x + radius - left, 2 * radius);
+  const scaleX = frame.naturalWidth / size.width,
+    scaleY = frame.naturalHeight / size.height;
+  ctx.drawImage(frame, (left - 4) * scaleX, (y - radius) * scaleY, 2 * scaleX, 2 * radius * scaleY, left, y - radius, x + radius - left, 2 * radius);
+  ctx.restore();
+}
 function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, line: number, limit: number, outlined = false) {
   const draw = (row: string, rowY: number) => {
     if (outlined) ctx.strokeText(row, x, rowY);
@@ -679,7 +700,7 @@ async function renderXyBlackWhitePokemon(ctx: CanvasRenderingContext2D, card: Po
   ctx.fillText(card.hp || "—", 643, 84);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 20px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  ctx.fillText("HP", 638 - hpWidth, 84);
+  ctx.fillText(hpLabel(card), 638 - hpWidth, 84);
   ctx.textAlign = "left";
 
   if (isEvolvedStage(card.stage) && card.evolvesFrom) {
@@ -819,8 +840,8 @@ async function renderXyBlackWhiteExPokemon(ctx: CanvasRenderingContext2D, card: 
   ctx.fillText(card.hp || "—", 643, 84);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 20px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  if (fullArt) ctx.strokeText("HP", 638 - hpWidth, 84);
-  ctx.fillText("HP", 638 - hpWidth, 84);
+  if (fullArt) ctx.strokeText(hpLabel(card), 638 - hpWidth, 84);
+  ctx.fillText(hpLabel(card), 638 - hpWidth, 84);
   ctx.textAlign = "left";
   if (mega && card.evolvesFrom) {
     ctx.fillStyle = "#111";
@@ -962,7 +983,7 @@ async function renderLegacyPokemon(ctx: CanvasRenderingContext2D, card: PokemonC
   ctx.fillText(card.hp || "—", 636, 87);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 18px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  ctx.fillText("HP", 631 - hpWidth, 87);
+  ctx.fillText(hpLabel(card), 631 - hpWidth, 87);
   ctx.textAlign = "left";
 
   ctx.fillStyle = "#111";
@@ -1053,7 +1074,7 @@ async function renderSunMoonPokemon(ctx: CanvasRenderingContext2D, card: Pokemon
   ctx.fillText(card.hp || "—", 647, 83);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 21px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  ctx.fillText("HP", 641 - hpWidth, 84);
+  ctx.fillText(hpLabel(card), 641 - hpWidth, 84);
   ctx.textAlign = "left";
 
   if (card.stage !== "basic" && card.evolvesFrom) {
@@ -1170,8 +1191,8 @@ async function renderSunMoonGxPokemon(ctx: CanvasRenderingContext2D, card: Pokem
   ctx.fillText(card.hp || "—", 649, 84);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 22px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  if (fullArt) ctx.strokeText("HP", 643 - hpWidth, 84);
-  ctx.fillText("HP", 643 - hpWidth, 84);
+  if (fullArt) ctx.strokeText(hpLabel(card), 643 - hpWidth, 84);
+  ctx.fillText(hpLabel(card), 643 - hpWidth, 84);
   ctx.textAlign = "left";
 
   if (isEvolvedStage(card.stage) && card.evolvesFrom) {
@@ -1262,8 +1283,8 @@ async function renderSwordShieldVstar(ctx: CanvasRenderingContext2D, card: Pokem
   ctx.fillText(card.hp || "—", 647, 84);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 18px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  if (fullArt) ctx.strokeText("HP", 641 - hpWidth, 86);
-  ctx.fillText("HP", 641 - hpWidth, 86);
+  if (fullArt) ctx.strokeText(hpLabel(card), 641 - hpWidth, 86);
+  ctx.fillText(hpLabel(card), 641 - hpWidth, 86);
   ctx.textAlign = "left";
   if (card.evolvesFrom) {
     ctx.font = "700 15px PokemonGill,Arial,sans-serif";
@@ -1358,7 +1379,7 @@ export function pokemonArtLayout(card: PokemonCard) {
  * instead of enlarging a finished small image. The frame and icon bitmaps are fixed-size assets and are enlarged.
  * With `omitArt` the artwork window is left transparent, so the grid splitter can put a shared picture underneath.
  */
-export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard, art: ImageBitmap | null, evolutionArt: ImageBitmap | null = null, output?: { width: number; height: number }, { omitArt = false }: { omitArt?: boolean } = {}) {
+export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard, art: ImageBitmap | null, evolutionArt: ImageBitmap | null = null, output?: { width: number; height: number }, { omitArt = false, frameOnly = false }: { omitArt?: boolean; frameOnly?: boolean } = {}) {
   await Promise.all([preloadFonts(), preload(card)]);
   const size = frameSourceSize(card),
     width = size.width,
@@ -1395,7 +1416,13 @@ export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard
     ctx.drawImage(texture, 31, 513, 685, 376, 31, 513, 685, 376);
   }
   ctx.drawImage(await image(framePath(card)), 0, 0, width, height);
+  if (frameOnly) {
+    // The grid splitter keeps just the border of this; clearing the copyright stops it showing there.
+    drawCopyright(ctx, { ...card, copyrightText: "" });
+    return;
+  }
   drawCopyright(ctx, card);
+  if (card.supertype === "pokemon" && card.hp === HIDDEN_TEXT) coverTypeSymbol(ctx, await image(framePath(card)), card);
   if (card.supertype === "pokemon" && isEvolvedStage(card.stage) && evolutionArt) drawEvolutionArt(ctx, card, evolutionArt);
   if (card.supertype !== "pokemon") {
     await renderNonPokemon(ctx, card);
@@ -1464,7 +1491,7 @@ export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard
   ctx.fillText(card.hp || "—", 648, 83);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 17px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  ctx.fillText("HP", 642 - hpWidth, 87);
+  ctx.fillText(hpLabel(card), 642 - hpWidth, 87);
   ctx.textAlign = "left";
   if ((card.stage === "stage1" || card.stage === "stage2") && card.evolvesFrom) {
     ctx.font = "700 15px PokemonGill,Arial,sans-serif";
@@ -1610,8 +1637,8 @@ async function renderScarletFullArtPokemon(ctx: CanvasRenderingContext2D, card: 
   ctx.fillText(card.hp || "—", 646, 82);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 21px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  ctx.strokeText("HP", 641 - hpWidth, 82);
-  ctx.fillText("HP", 641 - hpWidth, 82);
+  ctx.strokeText(hpLabel(card), 641 - hpWidth, 82);
+  ctx.fillText(hpLabel(card), 641 - hpWidth, 82);
   ctx.textAlign = "left";
   if (isEvolvedStage(card.stage) && card.evolvesFrom) {
     ctx.font = "italic 700 18px PokemonFrutigerItalic,Arial,sans-serif";
@@ -1695,10 +1722,10 @@ async function renderScarletExPokemon(ctx: CanvasRenderingContext2D, card: Pokem
     ctx.save();
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 4;
-    ctx.strokeText("HP", 640 - hpWidth, 82);
+    ctx.strokeText(hpLabel(card), 640 - hpWidth, 82);
     ctx.restore();
   }
-  ctx.fillText("HP", 640 - hpWidth, 82);
+  ctx.fillText(hpLabel(card), 640 - hpWidth, 82);
   ctx.textAlign = "left";
   if (isEvolvedStage(card.stage) && card.evolvesFrom) {
     ctx.font = "italic 700 18px PokemonFrutigerItalic,Arial,sans-serif";
@@ -1752,7 +1779,7 @@ async function renderScarletPokemon(ctx: CanvasRenderingContext2D, card: Pokemon
   ctx.fillText(card.hp || "—", 646, 82);
   const hpWidth = ctx.measureText(card.hp || "—").width;
   ctx.font = "700 21px PokemonGillExtraBold,PokemonGill,Arial,sans-serif";
-  ctx.fillText("HP", 641 - hpWidth, 82);
+  ctx.fillText(hpLabel(card), 641 - hpWidth, 82);
   ctx.textAlign = "left";
   if (card.stage !== "basic" && card.evolvesFrom) {
     ctx.font = "italic 700 18px PokemonFrutigerItalic,Arial,sans-serif";

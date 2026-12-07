@@ -240,7 +240,8 @@ export function artworkBox(card: Card): { x: number; y: number; width: number; h
  * everything above it, transparent where the artwork shows. Drawing 'under', the artwork, then 'over' gives the card.
  */
 export type CardLayer = 'under' | 'over';
-export interface CardOutput { size?: { width: number; height: number }; layer?: CardLayer }
+/** 'frame' is only the card's outer border, with no card-type frame, artwork, symbols or text. */
+export interface CardOutput { size?: { width: number; height: number }; layer?: CardLayer | 'frame'; hideLabels?: readonly ('attack' | 'defense')[] }
 
 /** One source-coordinate draw path for preview and export. No state or network. */
 export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images, artwork: ImageBitmap | null, overlay: boolean, fonts: CardFonts = {}, output: CardOutput = {}): Issues {
@@ -256,6 +257,26 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
   const errors = validateCard(card);
   const selected = cardTemplate(card);
   const anime = animeParts(card);
+  if (layer === 'frame') {
+    if (anime) {
+      // The anime frame turns the card-type colour towards the bottom, so the grey top half is mirrored down.
+      const frame = images[anime.frame.url];
+      if (!frame) throw new Error('A card graphic is missing.');
+      for (const flip of [false, true]) {
+        ctx.save();
+        if (flip) { ctx.translate(0,template.height); ctx.scale(1,-1); }
+        ctx.drawImage(frame,0,0,frame.naturalWidth,frame.naturalHeight/2,0,0,template.width,template.height/2);
+        ctx.restore();
+      }
+    } else {
+      const borderId = template.fixed.find(item => item.role === 'border')?.layer_id;
+      const border = borderId ? assets[borderId] : undefined;
+      if (!border) throw new Error('A card graphic is missing.');
+      drawAsset(ctx, border, images);
+      if (isGrandmaster(card)) drawAsset(ctx, grandmasterAsset('border'), images);
+    }
+    return errors;
+  }
   if (anime) {
     // Nothing lies beneath the artwork on an anime card.
     if (layer !== 'under') drawAnime(ctx, card, anime, images, artwork, errors, fonts, overlay, layer === 'over');
@@ -264,7 +285,10 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
   // Source order places artwork above the outer border and beneath the frame.
   const [left, top, right, bottom] = rect(template.artwork);
   const fullArt = isFullArt(card);
+  const hiddenRoles: string[] = (output.hideLabels ?? []).map(id => id === 'attack' ? 'atk_label' : 'def_label');
+  const hidden = new Set(template.fixed.filter(item => hiddenRoles.includes(item.role)).map(item => assets[item.layer_id]?.url));
   for (const asset of graphics({ ...card, level: errors.level ? 1 : card.level })) {
+    if (hidden.has(asset.url)) continue;
     if (!fullArt && asset.url === assets[selected.frameId]?.url) {
       if (layer === 'under') break;
       ctx.save();

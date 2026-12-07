@@ -12,12 +12,15 @@ Plan and progress tracker. One uploaded picture becomes a set of cards that comb
   tall "silly" cards such as 4x1 and 1x4.
 - Binder gap is a typed field (0–20 mm, decimals allowed), defaulting to the owner's measured **9 mm**.
 - Two looks:
-  - **Jumbo:** one frame and one set of text over the whole grid, cut into pieces.
-    - Square grids (2x2, 3x3, 4x4) use the real card frame.
-    - Uneven grids use a simple outer border with name and details, because the real frame would distort.
+  - **Jumbo:** one card over the whole grid, cut into pieces. By default it is "Border only" (the card's own
+    outer border around the picture, with an optional title). Uneven Yu-Gi-Oh grids instead default to
+    "Full card details".
+    - "Full card details" uses the real card frame on square grids (2x2, 3x3, 4x4).
+    - Uneven grids keep the border and add name and details in the corners, because the real frame would distort.
   - **Every card:** each piece has its own border, title and bottom details.
 - Every card text: copied from the card's fields. Per-piece overrides are opt-in behind a radio button ("Same on
-  every card" is the default), since the owner does not expect it to be a main use.
+  every card" is the default), since the owner does not expect it to be a main use. Each card can change or hide
+  individual fields, or be "Border and picture only". A blank field keeps the card's text; "Hide" removes it.
 - Downloads: print-ready PDF and PNGs in one ZIP. (The preview image download was removed at the owner's request.)
 - Spacing: "Binder" (picture behind the gaps is hidden) or "Edge to edge" (nothing discarded). Edge to edge has a
   "Preview with gaps between cards" checkbox that spreads the same pieces apart by the gap; downloads do not change.
@@ -150,3 +153,13 @@ decision, 2026-12-07).
   on port 3000: Normal 3x3 jumbo, 4x1, extended art with a per-card name, Grand Master 2x2, anime 2x2, Spell, PDF,
   375 px width, and a Pokémon ZIP afterwards. Not checked: a real print or phone, Link/Xyz/Fusion and god
   templates.
+- 2026-12-07: Owner request: hide fields per card, and border-only cards. Hidden Pokémon HP drops the "HP" label,
+  a hidden first attack drops its cost and text, and a hidden Yu-Gi-Oh ATK or DEF drops its label. Border-only
+  cards keep a ring of the frame (`keepBorderOnly`); on Pokémon the stage badge is covered. Live-checked on 3x1:
+  Pokémon standard and full art, Yu-Gi-Oh TCG and anime. Not checked: other Pokémon eras' border width, Grand
+  Master and extended border-only cards.
+- 2026-12-07: Owner feedback. Border-only means the plain outer border only: Yu-Gi-Oh black and grey (never the
+  card-type colour; Grand Master keeps its own), Pokémon per-era widths. Hiding Pokémon HP also paints over the
+  type symbol (`coverTypeSymbol`, positions measured per era). Jumbo defaults to border only; the same border
+  replaces the silver frame on uneven grids. Live-checked: Yu-Gi-Oh TCG, anime and Grand Master; Pokémon Scarlet &
+  Violet standard and full art. Not checked: border and symbol cover on other Pokémon eras.

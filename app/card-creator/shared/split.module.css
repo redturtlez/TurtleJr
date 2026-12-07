@@ -33,6 +33,9 @@
 .controls fieldset button,.controls > button { cursor:pointer; }
 .controls button.primary { background:rgb(var(--accent)); color:rgb(var(--background)); font-weight:700; }
 .controls button.primary:hover:not(:disabled) { background:rgb(var(--accent)/.88); }
+.override { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; }
+.override .check { padding-bottom:10px; }
+.field input:disabled { opacity:.55; }
 .picker { display:grid; gap:6px; justify-content:start; }
 .controls .picker button { position:relative; padding:0; height:36px; }
 .controls .picker button[aria-pressed=true] { border-color:rgb(var(--accent)); background:rgb(var(--accent)/.2); }

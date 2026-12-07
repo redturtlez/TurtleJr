@@ -25,6 +25,10 @@ export interface SplitScene {
   overlay: CanvasImageSource | null;
   /** What the frame has beneath the artwork, seen through transparent parts of the picture. */
   underlay?: CanvasImageSource | null;
+  /** The frame is only a border, so the picture fills the whole card. */
+  bare?: boolean;
+  /** That border's width, as a share of a card's width. */
+  borderShare: number;
   details: SplitDetails;
   fontFamily: string;
 }
@@ -38,14 +42,14 @@ function paintArt(ctx: CanvasRenderingContext2D, scene: SplitScene, box: Rect, o
 /** One card (or one jumbo card) covering `card`: artwork clipped to its window, then the frame over it. */
 function paintFramed(ctx: CanvasRenderingContext2D, scene: SplitScene, card: Rect, offset: { xMm: number; yMm: number }) {
   const { design, overlay } = scene;
-  const [x, y, width, height] = design.region,
+  const [x, y, width, height] = scene.bare ? [0, 0, design.width, design.height] : design.region,
     sx = card.widthMm / design.width,
     sy = card.heightMm / design.height;
   if (scene.underlay) ctx.drawImage(scene.underlay, card.xMm, card.yMm, card.widthMm, card.heightMm);
   const window = { xMm: card.xMm + x * sx, yMm: card.yMm + y * sy, widthMm: width * sx, heightMm: height * sy };
   ctx.save();
   ctx.beginPath();
-  if (design.rounded) ctx.roundRect(card.xMm + sx, card.yMm + sy, card.widthMm - 2 * sx, card.heightMm - 2 * sy, 35 * sx);
+  if (design.rounded && !scene.bare) ctx.roundRect(card.xMm + sx, card.yMm + sy, card.widthMm - 2 * sx, card.heightMm - 2 * sy, 35 * sx);
   else ctx.rect(window.xMm, window.yMm, window.widthMm, window.heightMm);
   ctx.clip();
   paintArt(ctx, scene, window, offset);
@@ -53,22 +57,44 @@ function paintFramed(ctx: CanvasRenderingContext2D, scene: SplitScene, card: Rec
   if (overlay) ctx.drawImage(overlay, card.xMm, card.yMm, card.widthMm, card.heightMm);
 }
 
-/** The border, name and details for uneven grids, where a real card frame would be distorted. */
-function paintSimpleFrame(ctx: CanvasRenderingContext2D, scene: SplitScene) {
+/**
+ * Draws the card's own border around the whole grid. The corners keep their shape and only the edges stretch, so it
+ * suits long and tall grids as well as square ones.
+ */
+function paintRing(ctx: CanvasRenderingContext2D, ring: HTMLCanvasElement, share: number, layout: SplitLayout) {
+  const { widthMm: width, heightMm: height, cardWidthMm, cardHeightMm } = layout;
+  const border = Math.max(2.5, share * Math.min(width, (height * cardWidthMm) / cardHeightMm));
+  // The corner pieces include the rounded inside corner, which reaches 1.7 border widths in.
+  const from = Math.ceil(share * ring.width * 1.8),
+    to = (from * border) / (share * ring.width),
+    overlap = 0.05;
+  const spans = (length: number, cut: number) => [
+    [0, cut],
+    [cut, length - 2 * cut],
+    [length - cut, cut],
+  ];
+  const sourceX = spans(ring.width, from),
+    sourceY = spans(ring.height, from),
+    targetX = spans(width, to),
+    targetY = spans(height, to);
+  // Edges first, then corners over their ends.
+  for (const [column, row] of [[1, 0], [1, 2], [0, 1], [2, 1], [0, 0], [2, 0], [0, 2], [2, 2]] as const) {
+    const [sx, sw] = sourceX[column]!,
+      [sy, sh] = sourceY[row]!,
+      [dx, dw] = targetX[column]!,
+      [dy, dh] = targetY[row]!;
+    ctx.drawImage(ring, sx!, sy!, sw!, sh!, dx! - (column === 1 ? overlap : 0), dy! - (row === 1 ? overlap : 0), dw! + (column === 1 ? 2 * overlap : 0), dh! + (row === 1 ? 2 * overlap : 0));
+  }
+  return border;
+}
+
+/** The title and details in the corners, outlined so they read over any picture. */
+function paintLabels(ctx: CanvasRenderingContext2D, scene: SplitScene, border: number) {
   const { widthMm: width, heightMm: height } = scene.layout,
     short = Math.min(width, height),
-    border = Math.min(6, Math.max(2.5, short * 0.03)),
     font = Math.min(18, Math.max(5.5, short * 0.085)),
     inset = border + font * 0.45;
-  const silver = ctx.createLinearGradient(0, 0, width, height);
-  ["#f4f6f8", "#9aa3ad", "#eef1f4", "#8b949f", "#dfe3e8"].forEach((color, index) => silver.addColorStop(index / 4, color));
   ctx.save();
-  // Filled from the outer edge to a rounded inner window, so no picture shows outside the corners.
-  ctx.fillStyle = silver;
-  ctx.beginPath();
-  ctx.rect(0, 0, width, height);
-  ctx.roundRect(border, border, width - 2 * border, height - 2 * border, border);
-  ctx.fill("evenodd");
   ctx.lineJoin = "round";
   ctx.lineWidth = font * 0.16;
   ctx.strokeStyle = "#111";
@@ -105,11 +131,36 @@ export function drawPiece(ctx: CanvasRenderingContext2D, scene: SplitScene, piec
   ctx.translate(-piece.xMm, -piece.yMm);
   const table = { xMm: 0, yMm: 0, widthMm: layout.widthMm, heightMm: layout.heightMm },
     origin = { xMm: 0, yMm: 0 };
-  if (jumboFrameKind(layout) === "card") paintFramed(ctx, scene, table, origin);
+  // `bare` here means the overlay is just the border: the border-only look, and every uneven grid.
+  if (jumboFrameKind(layout) === "card" && !scene.bare) paintFramed(ctx, scene, table, origin);
   else {
     paintArt(ctx, scene, table, origin);
-    paintSimpleFrame(ctx, scene);
+    if (scene.overlay) paintLabels(ctx, scene, paintRing(ctx, scene.overlay as HTMLCanvasElement, scene.borderShare, layout));
   }
+  ctx.restore();
+}
+
+/**
+ * Clears everything but a border `share` of the card's width wide, in place. `coverBadge` is for Pokémon, whose stage
+ * badge reaches into the left border: the clean row just above it is carried down over it.
+ */
+export function keepBorderOnly(frame: HTMLCanvasElement, share: number, coverBadge = false) {
+  const ctx = frame.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable.");
+  const border = Math.round(frame.width * share);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (coverBadge) {
+    const from = Math.round(frame.height * 0.032),
+      to = Math.round(frame.height * 0.095);
+    ctx.clearRect(0, from + 1, border, to - from - 1);
+    ctx.drawImage(frame, 0, from, border, 1, 0, from + 1, border, to - from - 1);
+  }
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.beginPath();
+  // A tight inside corner, so no card-type colour or badge is left tucked into it.
+  ctx.roundRect(border, border, frame.width - 2 * border, frame.height - 2 * border, border * 0.3);
+  ctx.fill();
   ctx.restore();
 }
 
