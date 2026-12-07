@@ -5,7 +5,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const names = ['lib/card-creator/model','lib/card-creator/layout','lib/card-creator/artwork','lib/card-creator/render','lib/card-creator/anime',
-  'lib/card-creator/fonts','lib/card-creator/print','lib/card-sheet/shadow-canvas','lib/card-sheet/shadow','lib/card-sheet/geometry',
+  'lib/card-creator/fonts','lib/card-creator/print','lib/card-creator/bleed-choice','lib/card-creator/art-drag','lib/card-creator/split','app/card-creator/shared/useArtDrag','lib/card-sheet/shadow-canvas','lib/card-sheet/shadow','lib/card-sheet/geometry',
   'app/card-creator/yugioh/CardEditor'];
 function source(name) {
   const extension = name.endsWith('CardEditor') ? '.tsx' : '.ts';
@@ -85,6 +85,19 @@ if (process.argv.includes('--serve')) {
   // The type line is drawn exactly as typed; choosing a template adds its suffix to the typed value.
   const retyped=templateId=>({...defaults,templateId,monster_type:retypeMonsterType(defaults.monster_type,'normal',templateId)});
   const {fontStyle} = localModule('lib/card-creator/fonts');
+  test('The grid splitter offers only the text each card type prints',()=>{
+    const {splitTextFields,splitDetails,withPieceText}=localModule('lib/card-creator/split');
+    const keys=card=>splitTextFields({...defaults,...card}).map(field=>field.key);
+    assert.deepEqual(keys({}),['name','attack','defense']);
+    assert.deepEqual(keys({templateId:'link'}),['name','attack']);
+    assert.deepEqual(keys({templateId:'spell'}),['name']);
+    assert.deepEqual(keys({style:'anime'}),['attack','defense']);
+    assert.deepEqual(keys({templateId:'trap',style:'anime'}),[]);
+    assert.deepEqual(splitDetails(defaults),{title:defaults.name,titleRight:'Level 4',footer:'ATK 0',footerRight:'DEF 0'});
+    assert.deepEqual(splitDetails({...defaults,templateId:'spell'}),{title:defaults.name,titleRight:'Spell Card',footer:'',footerRight:''});
+    const piece=withPieceText(defaults,{attack:'2500',lore:'ignored'});
+    assert.deepEqual([piece.attack,piece.name,piece.lore,defaults.attack],['2500',defaults.name,'','0']);
+  });
   test('Effect swaps only the frame, uses upright text and adds one type suffix',()=>{
     const effect={...defaults,templateId:'effect'};
     const normalAssets=graphics(defaults),effectAssets=graphics(effect);
@@ -313,6 +326,20 @@ if (process.argv.includes('--serve')) {
     }
     assert.throws(()=>printGeometry(3));
     assert.equal(DIGITAL_CORNER_RADIUS_MM,1);assert.equal(digitalCornerRadiusPixels(),12);
+  });
+  const {BLEED_CHOICES,bleedSettings,isBleedChoice} = localModule('lib/card-creator/bleed-choice');
+  test('one bleed menu covers corners: none is rounded, 0 mm and up are square',()=>{
+    assert.deepEqual(BLEED_CHOICES.map(bleedSettings),[{bleed:0,corners:'rounded'},{bleed:0,corners:'square'},{bleed:1,corners:'square'},{bleed:2,corners:'square'}]);
+    assert.ok(isBleedChoice('0'));assert.ok(!isBleedChoice('3'));
+  });
+  const {panArt,zoomArt,inBox} = localModule('lib/card-creator/art-drag');
+  test('dragging artwork follows the pointer and stops at the picture edge',()=>{
+    const box={width:100,height:100},art={width:200,height:100},start={x:0.5,y:0.5,zoom:1};
+    assert.deepEqual(panArt(box,art,start,25,40),{x:0.25,y:0.5,zoom:1}); // dragging right shows more of the left
+    assert.equal(panArt(box,art,start,-1000,0).x,1);assert.equal(panArt(box,art,start,1000,0).x,0);
+    assert.deepEqual(zoomArt(box,art,start,2,50,50),{x:0.5,y:0.5,zoom:2});
+    assert.equal(zoomArt(box,art,start,9,50,50).zoom,4);assert.equal(zoomArt(box,art,start,0.2,50,50).zoom,1);
+    assert.ok(inBox({x:10,y:10,width:5,height:5},12,15));assert.ok(!inBox({x:10,y:10,width:5,height:5},9,12));
   });
   test('PNG gets one explicit 300 PPI physical-density chunk',()=>{
     const asset=Object.values(assets)[0];

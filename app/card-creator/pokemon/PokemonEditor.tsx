@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { decodeArtwork } from "../../../lib/card-creator/artwork";
 import {
   availableStages,
@@ -30,13 +30,18 @@ import {
 } from "../../../lib/pokemon-card-creator/model";
 import { liftCanvasInPlace } from "../../../lib/card-sheet/shadow-canvas";
 import { useLiftedBitmap } from "../useLiftedBitmap";
+import { BLEED_CHOICES, bleedChoiceLabel, bleedSettings, isBleedChoice, type BleedChoice } from "../../../lib/card-creator/bleed-choice";
 import { DEFAULT_SHADOW_LEVEL, DEFAULT_SHADOW_SCOPE, SHADOW_LEVELS, isShadowScope, shadowLevelLabel, type ShadowLevel, type ShadowScope } from "../../../lib/card-sheet/shadow";
-import { exportPokemon, POKEMON_SIZES, pokemonPrintGeometry, renderPokemon, type PokemonBleed, type PokemonSize } from "../../../lib/pokemon-card-creator/render";
+import { composePokemonBleed, exportPokemon, POKEMON_SIZES, pokemonArtLayout, pokemonEvolutionBox, pokemonPrintGeometry, renderPokemon, renderPokemonPreview, type PokemonSize } from "../../../lib/pokemon-card-creator/render";
 import styles from "./pokemon.module.css";
 import shared from "../shared/editor-shared.module.css";
 import EditorSection from "../shared/EditorSection";
 import PreviewDock from "../shared/PreviewDock";
+import { useArtDrag, type DragTarget } from "../shared/useArtDrag";
+import { pokemonPreviewGeometry } from "../../../lib/pokemon-card-creator/geometry";
 import AdvancedToggle, { AdvancedHint } from "../shared/AdvancedToggle";
+import SplitPanel from "../shared/SplitPanel";
+import type { ImageSize } from "../../../lib/card-split/geometry";
 
 function pokemonPreviewSuffix(card: PokemonCard) {
   const variationLabel = card.scarletVariation === "ancient" ? "Ancient" : card.scarletVariation === "future" ? "Future" : "Stellar Tera";
@@ -66,7 +71,8 @@ export default function PokemonEditor() {
   const [card, setCard] = useState<PokemonCard>({ ...defaults });
   const [art, setArt] = useState<ImageBitmap | null>(null);
   const [evolutionArt, setEvolutionArt] = useState<ImageBitmap | null>(null);
-  const [bleed, setBleed] = useState<PokemonBleed>(0);
+  const [bleedChoice, setBleedChoice] = useState<BleedChoice>("none");
+  const { bleed, corners } = bleedSettings(bleedChoice);
   const [size, setSize] = useState<PokemonSize>("standard");
   const [lift, setLift] = useState<ShadowLevel>(DEFAULT_SHADOW_LEVEL);
   const [liftScope, setLiftScope] = useState<ShadowScope>(DEFAULT_SHADOW_SCOPE);
@@ -84,6 +90,20 @@ export default function PokemonEditor() {
   const current = useRef<ImageBitmap | null>(null);
   const evolutionCurrent = useRef<ImageBitmap | null>(null);
   const url = useRef<string | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const splitAnchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (splitOpen) splitAnchor.current?.scrollIntoView({ block: "start" });
+  }, [splitOpen]);
+  const splitDesign = useMemo(() => pokemonArtLayout(card), [card]);
+  const renderSplitOverlay = useCallback(
+    (target: HTMLCanvasElement, output?: ImageSize, clean?: boolean, text?: Record<string, string>) => {
+      const piece = { ...card, ...(clean ? { copyrightText: "" } : {}) };
+      for (const key of ["name", "hp", "move1Name", "move1Damage"] as const) if (text?.[key]) piece[key] = text[key];
+      return renderPokemon(target, piece, null, evolutionArt, output, { omitArt: true });
+    },
+    [card, evolutionArt],
+  );
   const geometry = pokemonPrintGeometry(bleed, size);
   const sizeMm = POKEMON_SIZES[size];
   useEffect(
@@ -94,26 +114,63 @@ export default function PokemonEditor() {
     },
     [],
   );
+  // One render runs at a time and the newest request goes next, so the preview keeps up while artwork is dragged.
+  const pendingRender = useRef<(() => Promise<void>) | null>(null);
+  const rendering = useRef(false);
   useEffect(() => {
     if (!canvas.current) return;
-    let cancelled = false;
-    setStatus("Loading card graphics and fonts…");
     const target = canvas.current;
-    renderPokemon(target, card, previewArt, previewEvolutionArt)
-      .then(() => {
-        if (!cancelled) {
-          if (previewLift > 0 && liftScope === "card") liftCanvasInPlace(target, previewLift);
-          setStatus("Preview is up to date.");
-          setError("");
-        }
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Preview failed.");
-      });
-    return () => {
-      cancelled = true;
+    setStatus((old) => (old === "Preview is up to date." ? old : "Loading card graphics and fonts…"));
+    pendingRender.current = async () => {
+      try {
+        const next = document.createElement("canvas");
+        await renderPokemonPreview(next, card, previewArt, previewEvolutionArt, bleed, corners, size);
+        target.width = next.width;
+        target.height = next.height;
+        target.getContext("2d")?.drawImage(next, 0, 0);
+        if (previewLift > 0 && liftScope === "card") liftCanvasInPlace(target, previewLift);
+        setStatus("Preview is up to date.");
+        setError("");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Preview failed.");
+      }
     };
-  }, [card, previewArt, previewEvolutionArt, previewLift, liftScope]);
+    if (rendering.current) return;
+    rendering.current = true;
+    void (async () => {
+      while (pendingRender.current) {
+        const run = pendingRender.current;
+        pendingRender.current = null;
+        await run();
+      }
+      rendering.current = false;
+    })();
+  }, [card, previewArt, previewEvolutionArt, previewLift, liftScope, bleed, corners, size]);
+  const dragTargets = (): DragTarget[] => {
+    const { left, top } = pokemonPreviewGeometry(bleed, size);
+    const targets: DragTarget[] = [];
+    // The small portrait sits on top of the main artwork, so it is checked first.
+    if (evolutionArt && card.supertype === "pokemon" && isEvolvedStage(card.stage)) {
+      const box = pokemonEvolutionBox(card);
+      targets.push({
+        box: { ...box, x: box.x + left, y: box.y + top },
+        art: evolutionArt,
+        position: { x: card.evolutionArtX, y: card.evolutionArtY, zoom: card.evolutionArtZoom },
+        onChange: ({ x, y, zoom }) => setCard((old) => ({ ...old, evolutionArtX: x, evolutionArtY: y, evolutionArtZoom: zoom })),
+      });
+    }
+    if (art) {
+      const [x, y, width, height] = pokemonArtLayout(card).region;
+      targets.push({
+        box: { x: x + left, y: y + top, width, height },
+        art,
+        position: { x: card.artX, y: card.artY, zoom: card.artZoom },
+        onChange: ({ x, y, zoom }) => setCard((old) => ({ ...old, artX: x, artY: y, artZoom: zoom })),
+      });
+    }
+    return targets;
+  };
+  useArtDrag(canvas, dragTargets());
   const set = <K extends keyof PokemonCard>(key: K, value: PokemonCard[K]) => setCard((old) => ({ ...old, [key]: value }));
   async function choose(file?: File) {
     if (!file) return;
@@ -155,12 +212,12 @@ export default function PokemonEditor() {
   async function download() {
     setBusy(true);
     try {
-      const blob = await exportPokemon(card, art, bleed, evolutionArt, lift, liftScope, size);
+      const blob = await exportPokemon(card, art, bleed, evolutionArt, lift, liftScope, size, corners);
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url.current;
-      a.download = lift ? pokemonDownloadFilename(card, bleed, size).replace(/.png$/, `-sticker-lift-${lift}${liftScope === "art" ? "-art" : ""}.png`) : pokemonDownloadFilename(card, bleed, size);
+      a.download = lift ? pokemonDownloadFilename(card, bleed, size, corners).replace(/.png$/, `-sticker-lift-${lift}${liftScope === "art" ? "-art" : ""}.png`) : pokemonDownloadFilename(card, bleed, size, corners);
       a.click();
       setStatus("PNG prepared. Check your browser downloads.");
     } catch (e) {
@@ -574,12 +631,12 @@ export default function PokemonEditor() {
             </div>
             <div className={styles.field}>
               <label htmlFor="pk-bleed">Print bleed</label>
-              <select id="pk-bleed" value={bleed} onChange={(e) => setBleed(Number(e.target.value) as PokemonBleed)}>
-                {([0, 1, 2] as const).map((value) => {
-                  const g = pokemonPrintGeometry(value, size);
+              <select id="pk-bleed" value={bleedChoice} onChange={(e) => isBleedChoice(e.target.value) && setBleedChoice(e.target.value)}>
+                {BLEED_CHOICES.map((choice) => {
+                  const g = pokemonPrintGeometry(bleedSettings(choice).bleed, size);
                   return (
-                    <option key={value} value={value}>
-                      {value === 0 ? "None" : `${value} mm per edge`} — {g.widthMm} × {g.heightMm} mm
+                    <option key={choice} value={choice}>
+                      {bleedChoiceLabel(choice, g.widthMm, g.heightMm)}
                     </option>
                   );
                 })}
@@ -626,12 +683,49 @@ export default function PokemonEditor() {
                 Jumbo draws the text, outlines and your artwork directly at the larger size, so they stay sharp. The card frame and icons are fixed-size graphics and are enlarged about 2.1×, so frame textures and small icons are softer than on a standard card.
               </p>
             )}
-            {bleed > 0 && <p className={styles.note}>Bleed extends only sampled outer-border pixels beneath the unchanged trim card, including its rounded transparent corners.</p>}
+            {bleed > 0 && <p className={styles.note}>Bleed repeats the border’s edge pixels outward and squares off the corners; it is not original extended artwork. Card contents stay the same size.</p>}
           </details>
+          <button type="button" className={styles.reset} aria-expanded={splitOpen} onClick={() => (splitOpen ? splitAnchor.current?.scrollIntoView({ block: "start" }) : setSplitOpen(true))}>
+            Split into a card grid…
+          </button>
           <p className={styles.note}>Includes Pokémon, Trainer, and Energy card families.</p>
         </section>
       </div>
-      <PreviewDock source={canvas} stage={stage} classes={shared} />
+      <div ref={splitAnchor}>
+        {splitOpen && (
+          <SplitPanel
+            game="pokemon"
+            art={art}
+            design={splitDesign}
+            details={{
+              title: card.name,
+              titleRight: card.supertype === "pokemon" && card.hp ? `HP ${card.hp}` : "",
+              footer: card.supertype === "pokemon" ? card.move1Name : "",
+              footerRight: card.supertype === "pokemon" ? card.move1Damage : "",
+            }}
+            textFields={[
+              { key: "name", label: "Name", value: card.name },
+              ...(card.supertype === "pokemon"
+                ? [
+                    { key: "hp", label: "HP", value: card.hp },
+                    { key: "move1Name", label: "First attack", value: card.move1Name },
+                    { key: "move1Damage", label: "First attack damage", value: card.move1Damage },
+                  ]
+                : []),
+            ]}
+            fontFamily="PokemonGill,Arial,sans-serif"
+            renderOverlay={renderSplitOverlay}
+            framedBleed={(target, trim, clean, splitBleed) => composePokemonBleed(target, trim, clean, pokemonPrintGeometry(splitBleed))}
+            simpleNote="Uneven grids use a simple border with your name, HP and first attack, because the card frame would distort."
+            windowNote="This card style shows art only in its window. Choose a Full Art style to see more of the picture."
+            onChooseArt={(file) => void choose(file)}
+            busy={busy}
+            onClose={() => setSplitOpen(false)}
+          />
+        )}
+      </div>
+      {/* The floating single-card thumbnail would cover the grid preview. */}
+      {!splitOpen && <PreviewDock source={canvas} stage={stage} classes={shared} />}
     </main>
   );
 }
@@ -733,18 +827,21 @@ function EvolutionArtworkControls({
       <p>Shown inside the card&apos;s Stage portrait window. The evolution name remains available without an image.</p>
       {art && (
         <>
-          <div className={styles.field}>
-            <label htmlFor="pk-evolution-x">Horizontal crop: {Math.round(card.evolutionArtX * 100)}%</label>
-            <input id="pk-evolution-x" type="range" min="0" max="1" step=".01" value={card.evolutionArtX} onChange={(e) => set("evolutionArtX", Number(e.target.value))} />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="pk-evolution-y">Vertical crop: {Math.round(card.evolutionArtY * 100)}%</label>
-            <input id="pk-evolution-y" type="range" min="0" max="1" step=".01" value={card.evolutionArtY} onChange={(e) => set("evolutionArtY", Number(e.target.value))} />
-          </div>
+          <p>Drag the portrait on the card preview to move it, or pinch with two fingers to zoom.</p>
           <div className={styles.field}>
             <label htmlFor="pk-evolution-zoom">Zoom: {Math.round(card.evolutionArtZoom * 100)}%</label>
             <input id="pk-evolution-zoom" type="range" min="1" max="4" step=".01" value={card.evolutionArtZoom} onChange={(e) => set("evolutionArtZoom", Number(e.target.value))} />
           </div>
+          <CropSliders>
+            <div className={styles.field}>
+              <label htmlFor="pk-evolution-x">Horizontal crop: {Math.round(card.evolutionArtX * 100)}%</label>
+              <input id="pk-evolution-x" type="range" min="0" max="1" step=".01" value={card.evolutionArtX} onChange={(e) => set("evolutionArtX", Number(e.target.value))} />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="pk-evolution-y">Vertical crop: {Math.round(card.evolutionArtY * 100)}%</label>
+              <input id="pk-evolution-y" type="range" min="0" max="1" step=".01" value={card.evolutionArtY} onChange={(e) => set("evolutionArtY", Number(e.target.value))} />
+            </div>
+          </CropSliders>
           <button type="button" onClick={remove}>
             Remove pre-evolution artwork
           </button>
@@ -867,6 +964,18 @@ function NonPokemonControls({
   );
 }
 type Setter = <K extends keyof PokemonCard>(key: K, value: PokemonCard[K]) => void;
+function CropSliders({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <>
+      <label className={shared.checkbox}>
+        <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} />
+        Show horizontal and vertical sliders
+      </label>
+      {shown && children}
+    </>
+  );
+}
 function ArtworkControls({
   card,
   set,
@@ -895,18 +1004,21 @@ function ArtworkControls({
       <p>PNG, JPEG or WebP · up to 10 MB and 16 megapixels.</p>
       {art && (
         <>
-          <div className={styles.field}>
-            <label htmlFor="pk-x">Horizontal crop: {Math.round(card.artX * 100)}%</label>
-            <input id="pk-x" type="range" min="0" max="1" step=".01" value={card.artX} onChange={(e) => set("artX", Number(e.target.value))} />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="pk-y">Vertical crop: {Math.round(card.artY * 100)}%</label>
-            <input id="pk-y" type="range" min="0" max="1" step=".01" value={card.artY} onChange={(e) => set("artY", Number(e.target.value))} />
-          </div>
+          <p>Drag the artwork on the card preview to move it, or pinch with two fingers to zoom.</p>
           <div className={styles.field}>
             <label htmlFor="pk-zoom">Zoom: {Math.round(card.artZoom * 100)}%</label>
             <input id="pk-zoom" type="range" min="1" max="4" step=".01" value={card.artZoom} onChange={(e) => set("artZoom", Number(e.target.value))} />
           </div>
+          <CropSliders>
+            <div className={styles.field}>
+              <label htmlFor="pk-x">Horizontal crop: {Math.round(card.artX * 100)}%</label>
+              <input id="pk-x" type="range" min="0" max="1" step=".01" value={card.artX} onChange={(e) => set("artX", Number(e.target.value))} />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="pk-y">Vertical crop: {Math.round(card.artY * 100)}%</label>
+              <input id="pk-y" type="range" min="0" max="1" step=".01" value={card.artY} onChange={(e) => set("artY", Number(e.target.value))} />
+            </div>
+          </CropSliders>
           <button type="button" onClick={removeArt}>
             Remove artwork
           </button>

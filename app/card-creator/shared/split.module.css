@@ -1,0 +1,39 @@
+.panel { max-width:1240px; margin:32px auto 0; padding:24px; background:rgb(var(--card)/.62); border:1px solid rgb(var(--border)/.7); border-radius:16px; scroll-margin-top:16px; }
+.header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:20px; }
+.header h2 { font-size:18px; font-weight:600; margin:0 0 6px; }
+.header p { font-size:13px; color:rgb(var(--text)/.7); margin:0; }
+.body { display:grid; grid-template-columns:minmax(240px,320px) minmax(0,1fr); gap:28px; align-items:start; }
+.controls { min-width:0; display:flex; flex-direction:column; gap:14px; }
+.controls fieldset { border:1px dashed rgb(var(--border)); padding:14px; border-radius:10px; min-width:0; display:flex; flex-direction:column; gap:10px; }
+.controls legend { font-size:13px; font-weight:600; }
+.row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.field { display:flex; flex-direction:column; gap:7px; font-size:13px; font-weight:500; min-width:0; }
+.field select,.field input:not([type=range]) { width:100%; border:1px solid rgb(var(--border)); background:rgb(var(--background)/.82); border-radius:7px; padding:10px 11px; color:rgb(var(--text)); font:inherit; font-size:14px; }
+.field input[type=range] { width:100%; padding:9px 0; accent-color:rgb(var(--accent)); }
+.field input[aria-invalid=true] { border-color:#ff9d91; }
+.choice,.check { display:flex; align-items:flex-start; gap:9px; font-size:13px; cursor:pointer; }
+.choice input,.check input { accent-color:rgb(var(--accent)); width:16px; height:16px; flex:none; margin-top:2px; }
+.choice span { display:flex; flex-direction:column; gap:2px; }
+.choice small { color:rgb(var(--text)/.68); font-size:12px; }
+.note,.warning { font-size:12px; line-height:1.6; margin:0; color:rgb(var(--text)/.68); }
+.warning { color:#ffaaa0; }
+.preview { min-width:0; display:flex; flex-direction:column; align-items:center; gap:10px; position:sticky; top:0; }
+/* touch-action:none lets a finger move the picture; the height cap leaves page around it for scrolling. */
+.preview canvas { display:block; width:auto; height:auto; max-width:100%; max-height:calc(100dvh - 220px); border-radius:10px; touch-action:none; cursor:grab; user-select:none; }
+.preview canvas:active { cursor:grabbing; }
+.empty { display:flex; flex-direction:column; gap:12px; align-items:center; width:100%; padding:48px 18px; border:1px dashed rgb(var(--border)); border-radius:10px; font-size:14px; text-align:center; }
+.empty input { max-width:100%; font-size:12px; }
+@media(max-width:760px) {
+  .panel { padding:16px 12px; margin-top:24px; }
+  .body { display:flex; flex-direction:column; gap:20px; }
+  .controls { width:100%; }
+  .preview { width:100%; order:-1; position:static; }
+  .preview canvas { max-height:70dvh; max-width:calc(100% - 24px); }
+}
+.controls fieldset button,.controls > button { cursor:pointer; }
+.controls button.primary { background:rgb(var(--accent)); color:rgb(var(--background)); font-weight:700; }
+.controls button.primary:hover:not(:disabled) { background:rgb(var(--accent)/.88); }
+.picker { display:grid; gap:6px; justify-content:start; }
+.controls .picker button { position:relative; padding:0; height:36px; }
+.controls .picker button[aria-pressed=true] { border-color:rgb(var(--accent)); background:rgb(var(--accent)/.2); }
+.controls .picker button[data-changed=true]::after { content:""; position:absolute; top:4px; right:4px; width:6px; height:6px; border-radius:50%; background:rgb(var(--accent)); }

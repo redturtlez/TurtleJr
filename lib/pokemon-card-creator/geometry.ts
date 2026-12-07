@@ -31,3 +31,12 @@ export function pokemonPrintGeometry(bleed:PokemonBleed,size:PokemonSize='standa
   const width=px(widthMm),height=px(heightMm);
   return{trimWidth,trimHeight,width,height,left:Math.floor((width-trimWidth)/2),top:Math.floor((height-trimHeight)/2),widthMm,heightMm};
 }
+
+/** Geometry for the on-screen preview: always at standard-card resolution, with a jumbo card's bleed scaled to match. */
+export function pokemonPreviewGeometry(bleed:PokemonBleed,size:PokemonSize='standard'){
+  const target=pokemonPrintGeometry(bleed,size);
+  if(size==='standard')return target;
+  const card=pokemonPrintGeometry(0);
+  const margin=Math.round(target.left*card.trimWidth/target.trimWidth);
+  return{...target,trimWidth:card.trimWidth,trimHeight:card.trimHeight,width:card.trimWidth+2*margin,height:card.trimHeight+2*margin,left:margin,top:margin};
+}

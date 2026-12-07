@@ -21,7 +21,8 @@ import {
 import { pngWithPrintDensity } from "../card-creator/print";
 import type { ShadowLevel, ShadowScope } from "../card-sheet/shadow";
 import { liftBitmap, liftCanvas } from "../card-sheet/shadow-canvas";
-import { pokemonPrintGeometry, trimFit, type PokemonBleed, type PokemonSize } from "./geometry";
+import type { CornerStyle } from "../card-creator/bleed-choice";
+import { pokemonPreviewGeometry, pokemonPrintGeometry, trimFit, type PokemonBleed, type PokemonSize } from "./geometry";
 export { pokemonPrintGeometry, POKEMON_SIZES, type PokemonBleed, type PokemonSize } from "./geometry";
 
 const cache = new Map<string, Promise<HTMLImageElement>>();
@@ -40,7 +41,7 @@ const fontSpecs = [
   "400 18px PokemonOptima",
 ];
 let fontsReady: Promise<void> | null = null;
-function preloadFonts() {
+export function preloadFonts() {
   if (!fontsReady) fontsReady = Promise.all(fontSpecs.map((spec) => document.fonts.load(spec))).then(() => undefined);
   return fontsReady;
 }
@@ -592,16 +593,27 @@ function cover(ctx: CanvasRenderingContext2D, art: ImageBitmap, x: number, y: nu
     sy = (art.height - sh) * cropY;
   ctx.drawImage(art, sx, sy, sw, sh, x, y, w, h);
 }
+/** The pre-evolution portrait window, in the frame's design pixels. */
+export function pokemonEvolutionBox(card: PokemonCard) {
+  const scarlet = card.era === "scarletAndViolet",
+    sunMoon = card.era === "sunAndMoon",
+    xyBlackWhite = card.era === "xAndYBlackAndWhite",
+    legacy = card.era === "ex" || card.era === "exECard",
+    vstar = card.stage === "vstar";
+  return {
+    x: scarlet ? 27 : sunMoon ? 32 : xyBlackWhite ? 32 : legacy ? 38 : vstar ? 31 : 36,
+    y: scarlet ? 74 : sunMoon ? 77 : xyBlackWhite ? 68 : legacy ? 472 : vstar ? 80 : 84,
+    width: scarlet ? 94 : sunMoon ? 81 : xyBlackWhite ? 105 : legacy ? 94 : vstar ? 87 : 80,
+    height: scarlet ? 90 : sunMoon ? 82 : xyBlackWhite ? 93 : legacy ? 78 : vstar ? 82 : 80,
+  };
+}
 function drawEvolutionArt(ctx: CanvasRenderingContext2D, card: PokemonCard, art: ImageBitmap) {
   const scarlet = card.era === "scarletAndViolet",
     sunMoon = card.era === "sunAndMoon",
     xyBlackWhite = card.era === "xAndYBlackAndWhite",
     legacy = card.era === "ex" || card.era === "exECard",
     vstar = card.stage === "vstar",
-    x = scarlet ? 27 : sunMoon ? 32 : xyBlackWhite ? 32 : legacy ? 38 : vstar ? 31 : 36,
-    y = scarlet ? 74 : sunMoon ? 77 : xyBlackWhite ? 68 : legacy ? 472 : vstar ? 80 : 84,
-    w = scarlet ? 94 : sunMoon ? 81 : xyBlackWhite ? 105 : legacy ? 94 : vstar ? 87 : 80,
-    h = scarlet ? 90 : sunMoon ? 82 : xyBlackWhite ? 93 : legacy ? 78 : vstar ? 82 : 80;
+    { x, y, width: w, height: h } = pokemonEvolutionBox(card);
   ctx.save();
   ctx.beginPath();
   if (scarlet || xyBlackWhite || legacy) ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
@@ -1301,30 +1313,9 @@ async function renderSwordShieldVstar(ctx: CanvasRenderingContext2D, card: Pokem
   for (let index = 0; index < Math.min(5, card.retreat); index++) drawIcon(ctx, await image(typeIconPath(card.retreatType, card.era)), 540 + index * 28, 895, 25);
   await drawSwordShieldCollector(ctx, card, "#111", fullArt, 962);
 }
-/**
- * Draws the card. Everything is laid out in the frame's own design size (745 x 1040 or 747 x 1038). With `output`, the
- * canvas is that many pixels instead and the whole drawing is scaled up evenly to cover it (the overflow of well under
- * 1% is cropped evenly from the sides), so text, outlines and uploaded artwork are drawn sharply at the larger size
- * instead of enlarging a finished small image. The frame and icon bitmaps are fixed-size assets and are enlarged.
- */
-export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard, art: ImageBitmap | null, evolutionArt: ImageBitmap | null = null, output?: { width: number; height: number }) {
-  await Promise.all([preloadFonts(), preload(card)]);
-  const size = frameSourceSize(card),
-    width = size.width,
-    height = size.height;
-  if (output && !(Number.isInteger(output.width) && Number.isInteger(output.height) && output.width > 0 && output.height > 0 && output.width * output.height <= 40_000_000)) throw new Error("Unsupported output size.");
-  canvas.width = output ? output.width : width;
-  canvas.height = output ? output.height : height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas is unavailable.");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (output) {
-    const scale = Math.max(output.width / width, output.height / height);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.translate((output.width - width * scale) / 2, (output.height - height * scale) / 2);
-    ctx.scale(scale, scale);
-  }
+/** Where the artwork goes on this card, in the frame's own design pixels. `rounded` marks art that fills the whole card. */
+export function pokemonArtLayout(card: PokemonCard) {
+  const { width, height } = frameSourceSize(card);
   const fullArt =
     (card.supertype === "pokemon" && (card.stage === "v" || card.stage === "vmax" || (card.stage === "vstar" && card.vstarStyle === "fullArt") || isExStage(card.stage) || (supportsFullArt(card) && card.illustrationStyle === "fullArt") || (isGxStage(card.stage) && card.gxStyle === "fullArt"))) ||
     isFullArtNonPokemon(card);
@@ -1357,15 +1348,44 @@ export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard
   if (card.supertype === "trainer") artRegion = fullArt ? [0, 0, width, height] : [62, 146, 626, 392];
   if (card.supertype === "energy") artRegion = card.energyCardType === "base" ? [33, 72, 681, 891] : fullArt ? [0, 0, width, height] : [35, 141, 677, 80];
   const [artX, artY, artW, artH] = artRegion;
-  const clipFullCard = (card.supertype === "pokemon" || isFullArtNonPokemon(card)) && artX === 0 && artY === 0 && artW === width && artH === height;
+  const rounded = (card.supertype === "pokemon" || isFullArtNonPokemon(card)) && artX === 0 && artY === 0 && artW === width && artH === height;
+  return { width, height, fullArt, region: artRegion, rounded };
+}
+/**
+ * Draws the card. Everything is laid out in the frame's own design size (745 x 1040 or 747 x 1038). With `output`, the
+ * canvas is that many pixels instead and the whole drawing is scaled up evenly to cover it (the overflow of well under
+ * 1% is cropped evenly from the sides), so text, outlines and uploaded artwork are drawn sharply at the larger size
+ * instead of enlarging a finished small image. The frame and icon bitmaps are fixed-size assets and are enlarged.
+ * With `omitArt` the artwork window is left transparent, so the grid splitter can put a shared picture underneath.
+ */
+export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard, art: ImageBitmap | null, evolutionArt: ImageBitmap | null = null, output?: { width: number; height: number }, { omitArt = false }: { omitArt?: boolean } = {}) {
+  await Promise.all([preloadFonts(), preload(card)]);
+  const size = frameSourceSize(card),
+    width = size.width,
+    height = size.height;
+  if (output && !(Number.isInteger(output.width) && Number.isInteger(output.height) && output.width > 0 && output.height > 0 && output.width * output.height <= 40_000_000)) throw new Error("Unsupported output size.");
+  canvas.width = output ? output.width : width;
+  canvas.height = output ? output.height : height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is unavailable.");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (output) {
+    const scale = Math.max(output.width / width, output.height / height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.translate((output.width - width * scale) / 2, (output.height - height * scale) / 2);
+    ctx.scale(scale, scale);
+  }
+  const { fullArt, region, rounded: clipFullCard } = pokemonArtLayout(card);
+  const [artX, artY, artW, artH] = region;
   ctx.save();
   ctx.beginPath();
   if (clipFullCard) ctx.roundRect(1, 1, width - 2, height - 2, 35);
   else ctx.rect(artX, artY, artW, artH);
   ctx.clip();
-  if (art) {
+  if (art && !omitArt) {
     cover(ctx, art, artX, artY, artW, artH, card.artX, card.artY, card.artZoom);
-  } else {
+  } else if (!omitArt) {
     ctx.fillStyle = "#496e53";
     ctx.fillRect(artX, artY, artW, artH);
   }
@@ -1847,67 +1867,80 @@ async function drawMove(
   ctx.restore();
 }
 
-function drawBorderBleed(ctx: CanvasRenderingContext2D, trim: HTMLCanvasElement, g: ReturnType<typeof pokemonPrintGeometry>) {
-  const edge = Math.max(2, Math.round(g.trimWidth * 0.003)),
-    corner = Math.round(g.trimWidth * 0.055),
-    right = g.width - g.left - g.trimWidth,
-    bottom = g.height - g.top - g.trimHeight,
-    midY = Math.floor(g.trimHeight / 2);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(trim, edge, midY, 1, 1, 0, 0, g.left + corner, g.top + corner);
-  ctx.drawImage(trim, g.trimWidth - edge - 1, midY, 1, 1, g.left + g.trimWidth - corner, 0, right + corner, g.top + corner);
-  ctx.drawImage(trim, edge, midY, 1, 1, 0, g.top + g.trimHeight - corner, g.left + corner, bottom + corner);
-  ctx.drawImage(trim, g.trimWidth - edge - 1, midY, 1, 1, g.left + g.trimWidth - corner, g.top + g.trimHeight - corner, right + corner, bottom + corner);
-  ctx.drawImage(trim, corner, edge, g.trimWidth - corner * 2, 1, g.left, 0, g.trimWidth, g.top + corner);
-  ctx.drawImage(trim, corner, g.trimHeight - edge - 1, g.trimWidth - corner * 2, 1, g.left, g.top + g.trimHeight - corner, g.trimWidth, bottom + corner);
-  ctx.drawImage(trim, edge, corner, 1, g.trimHeight - corner * 2, 0, g.top, g.left + corner, g.trimHeight);
-  ctx.drawImage(trim, g.trimWidth - edge - 1, corner, 1, g.trimHeight - corner * 2, g.left + g.trimWidth - corner, g.top, right + corner, g.trimHeight);
-}
-
-function normalizeBleedEdgeColors(trim: HTMLCanvasElement) {
-  const ctx = trim.getContext("2d");
+/**
+ * Makes a rendered card a solid rectangle, in place: transparent or soft outer pixels (the rounded corners and the
+ * faint outermost column of some frames) take the first solid colour inward on the same row, then on the same column.
+ * The whole outline is treated alike, so the corners meet the straight edges with no step.
+ */
+export function squarePokemonCorners(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas unavailable.");
-  const imageData = ctx.getImageData(0, 0, trim.width, trim.height),
-    original = new Uint8ClampedArray(imageData.data),
-    index = (x: number, y: number) => (y * trim.width + x) * 4;
-  for (let y = 0; y < trim.height; y++) {
-    for (let x = 0; x < trim.width; x++) {
-      const pixel = index(x, y),
-        alpha = original[pixel + 3]!;
-      if (alpha === 0 || alpha === 255) continue;
-      let match = -1;
-      for (let radius = 1; radius <= 8 && match < 0; radius++) {
-        for (let offsetY = -radius; offsetY <= radius && match < 0; offsetY++) {
-          for (let offsetX = -radius; offsetX <= radius; offsetX++) {
-            if (Math.abs(offsetX) !== radius && Math.abs(offsetY) !== radius) continue;
-            const sampleX = x + offsetX,
-              sampleY = y + offsetY;
-            if (sampleX < 0 || sampleY < 0 || sampleX >= trim.width || sampleY >= trim.height) continue;
-            const sample = index(sampleX, sampleY);
-            if (original[sample + 3] === 255) {
-              match = sample;
-              break;
-            }
-          }
-        }
-      }
-      if (match < 0) continue;
-      imageData.data[pixel] = original[match]!;
-      imageData.data[pixel + 1] = original[match + 1]!;
-      imageData.data[pixel + 2] = original[match + 2]!;
-    }
+  const { width, height } = canvas,
+    image = ctx.getImageData(0, 0, width, height),
+    data = image.data,
+    reach = Math.round(width * 0.055);
+  // `start` is an outermost pixel and `step` moves one pixel inward from it.
+  const solidify = (start: number, step: number) => {
+    let depth = 0;
+    while (depth < reach && data[start + depth * step + 3] !== 255) depth++;
+    if (depth === reach) return;
+    const solid = start + depth * step;
+    for (let i = 0; i < depth; i++) data.copyWithin(start + i * step, solid, solid + 4);
+  };
+  for (let y = 0; y < height; y++) {
+    solidify(y * width * 4, 4);
+    solidify((y * width + width - 1) * 4, -4);
   }
-  ctx.putImageData(imageData, 0, 0);
+  for (let x = 0; x < width; x++) {
+    solidify(x * 4, width * 4);
+    solidify(((height - 1) * width + x) * 4, -width * 4);
+  }
+  ctx.putImageData(image, 0, 0);
 }
 
-export async function exportPokemon(card: PokemonCard, originalArt: ImageBitmap | null, bleed: PokemonBleed, originalEvolutionArt: ImageBitmap | null = null, shadowLevel: ShadowLevel = 0, shadowScope: ShadowScope = "card", size: PokemonSize = "standard") {
+/** Repeats the pixels just inside each side of `trim` outward, so border shading carries straight into the bleed. */
+function drawBorderBleed(ctx: CanvasRenderingContext2D, trim: HTMLCanvasElement, g: ReturnType<typeof pokemonPrintGeometry>) {
+  const inset = Math.max(2, Math.round(g.trimWidth * 0.003)),
+    w = g.trimWidth,
+    h = g.trimHeight,
+    farX = g.left + w,
+    farY = g.top + h,
+    right = g.width - farX,
+    bottom = g.height - farY;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(trim, 0, inset, w, 1, g.left, 0, w, g.top);
+  ctx.drawImage(trim, 0, h - inset - 1, w, 1, g.left, farY, w, bottom);
+  ctx.drawImage(trim, inset, 0, 1, h, 0, g.top, g.left, h);
+  ctx.drawImage(trim, w - inset - 1, 0, 1, h, farX, g.top, right, h);
+  ctx.drawImage(trim, inset, inset, 1, 1, 0, 0, g.left, g.top);
+  ctx.drawImage(trim, w - inset - 1, inset, 1, 1, farX, 0, right, g.top);
+  ctx.drawImage(trim, inset, h - inset - 1, 1, 1, 0, farY, g.left, bottom);
+  ctx.drawImage(trim, w - inset - 1, h - inset - 1, 1, 1, farX, farY, right, bottom);
+}
+
+/**
+ * Puts a trim-size card on `canvas` with print bleed around it. `cleanTrim` is the same card without its copyright
+ * line (so the text is never smeared into the bleed); pass null when there is no bleed. Both are squared off in place.
+ */
+export function composePokemonBleed(canvas: HTMLCanvasElement, trim: HTMLCanvasElement, cleanTrim: HTMLCanvasElement | null, g: ReturnType<typeof pokemonPrintGeometry>) {
+  canvas.width = g.width;
+  canvas.height = g.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable.");
+  if (cleanTrim) {
+    squarePokemonCorners(trim);
+    squarePokemonCorners(cleanTrim);
+    drawBorderBleed(ctx, cleanTrim, g);
+  }
+  ctx.drawImage(trim, g.left, g.top);
+}
+export async function exportPokemon(card: PokemonCard, originalArt: ImageBitmap | null, bleed: PokemonBleed, originalEvolutionArt: ImageBitmap | null = null, shadowLevel: ShadowLevel = 0, shadowScope: ShadowScope = "card", size: PokemonSize = "standard", corners: CornerStyle = "rounded") {
   // Art-only lift: lighten the artwork bitmaps before they are drawn, so the frame and text keep their exact colors.
   const artOnly = shadowLevel > 0 && shadowScope === "art";
   const art = originalArt && artOnly ? await liftBitmap(originalArt, shadowLevel) : originalArt;
   const evolutionArt = originalEvolutionArt && artOnly ? await liftBitmap(originalEvolutionArt, shadowLevel) : originalEvolutionArt;
   try {
-    return await exportLifted(card, art, bleed, evolutionArt, artOnly ? 0 : shadowLevel, size);
+    return await exportLifted(card, art, bleed, evolutionArt, artOnly ? 0 : shadowLevel, size, corners);
   } finally {
     if (art && art !== originalArt) art.close();
     if (evolutionArt && evolutionArt !== originalEvolutionArt) evolutionArt.close();
@@ -1929,32 +1962,31 @@ function copyToTrim(source: HTMLCanvasElement, trim: HTMLCanvasElement) {
   if (fit.dy > 0) ctx.drawImage(trim, 0, fit.dy, trim.width, 1, 0, 0, trim.width, fit.dy);
   if (bottom > 0) ctx.drawImage(trim, 0, fit.dy + fit.height - 1, trim.width, 1, 0, fit.dy + fit.height, trim.width, bottom);
 }
-async function exportLifted(card: PokemonCard, art: ImageBitmap | null, bleed: PokemonBleed, evolutionArt: ImageBitmap | null, shadowLevel: ShadowLevel, size: PokemonSize) {
+/** Draws the finished card, with its bleed or corner choice, at geometry `g`. The preview and the download share it. */
+async function composeCard(canvas: HTMLCanvasElement, card: PokemonCard, art: ImageBitmap | null, evolutionArt: ImageBitmap | null, g: ReturnType<typeof pokemonPrintGeometry>, bleed: PokemonBleed, corners: CornerStyle, output?: { width: number; height: number }) {
+  const trimOf = async (source: PokemonCard) => {
+    const rendered = document.createElement("canvas"),
+      trim = document.createElement("canvas");
+    await renderPokemon(rendered, source, art, evolutionArt, output);
+    trim.width = g.trimWidth;
+    trim.height = g.trimHeight;
+    copyToTrim(rendered, trim);
+    return trim;
+  };
+  const trim = await trimOf(card),
+    cleanTrim = bleed ? await trimOf({ ...card, copyrightText: "" }) : null;
+  composePokemonBleed(canvas, trim, cleanTrim, g);
+  if (!bleed && corners === "square") squarePokemonCorners(canvas);
+}
+/** The download as it will look, at standard-card resolution (jumbo bleed is shown in proportion). */
+export async function renderPokemonPreview(canvas: HTMLCanvasElement, card: PokemonCard, art: ImageBitmap | null, evolutionArt: ImageBitmap | null, bleed: PokemonBleed, corners: CornerStyle, size: PokemonSize) {
+  await composeCard(canvas, card, art, evolutionArt, pokemonPreviewGeometry(bleed, size), bleed, corners);
+}
+async function exportLifted(card: PokemonCard, art: ImageBitmap | null, bleed: PokemonBleed, evolutionArt: ImageBitmap | null, shadowLevel: ShadowLevel, size: PokemonSize, corners: CornerStyle) {
   const g = pokemonPrintGeometry(bleed, size),
-    // Jumbo is drawn directly at its own pixel size (so text and artwork are sharp); standard keeps the design size and is cropped to the trim.
-    output = size === "jumbo" ? { width: g.trimWidth, height: g.trimHeight } : undefined,
-    source = document.createElement("canvas"),
-    trim = document.createElement("canvas"),
     canvas = document.createElement("canvas");
-  await renderPokemon(source, card, art, evolutionArt, output);
-  trim.width = g.trimWidth;
-  trim.height = g.trimHeight;
-  copyToTrim(source, trim);
-  canvas.width = g.width;
-  canvas.height = g.height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable.");
-  if (bleed) {
-    normalizeBleedEdgeColors(trim);
-    const bleedSource = document.createElement("canvas"),
-      cleanTrim = document.createElement("canvas");
-    await renderPokemon(bleedSource, { ...card, copyrightText: "" }, art, evolutionArt, output);
-    cleanTrim.width = g.trimWidth;
-    cleanTrim.height = g.trimHeight;
-    copyToTrim(bleedSource, cleanTrim);
-    drawBorderBleed(ctx, cleanTrim, g);
-  }
-  ctx.drawImage(trim, g.left, g.top);
+  // Jumbo is drawn directly at its own pixel size (so text and artwork are sharp); standard keeps the design size and is cropped to the trim.
+  await composeCard(canvas, card, art, evolutionArt, g, bleed, corners, size === "jumbo" ? { width: g.trimWidth, height: g.trimHeight } : undefined);
   const blob = await new Promise<Blob>((resolve, reject) => (shadowLevel ? liftCanvas(canvas, shadowLevel) : canvas).toBlob((value) => (value ? resolve(value) : reject(new Error("PNG encoding failed."))), "image/png"));
   const png = pngWithPrintDensity(new Uint8Array(await blob.arrayBuffer()));
   const bytes = new ArrayBuffer(png.byteLength);

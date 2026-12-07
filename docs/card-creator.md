@@ -149,13 +149,17 @@ Anime cards carry no name, type, effect or footer text: they show the artwork (a
 frame, attribute (or Spell/Trap symbol), stars along the bottom, ATK and DEF in the frame's boxes, and for Link
 the glowing arrow markers with "L-n" in the DEF box. The editor hides the text fields in this mode (entries are
 kept if you switch back) and `validateCard` ignores them, so hidden text can never block a download.
-Artwork crop and export modes work as for TCG cards.
+Artwork crop and export options work as for TCG cards.
 
 - The anime frame is the whole card: it is stretched over the entire canvas with no separate black border, and
   there is no corner sticker (the sticker option is hidden in anime mode).
-- Corners: Export options has a Corners choice for image downloads (Rounded, 1 mm radius, or Square). Anime
-  cards default to Square (like the show's artwork) and TCG cards to Rounded; once the user picks one, it stays
-  across style changes. Print-ready downloads are always square.
+- Corners are part of the Print bleed menu (both creators, `lib/card-creator/bleed-choice.ts`): None (rounded,
+  transparent corners), 0 mm (square, trim size), 1 mm and 2 mm (square with bleed). There is no separate
+  "Download as" or "Corners" menu. In Yu-Gi-Oh, anime cards default to 0 mm (like the show's artwork) and TCG
+  cards to None; once the user picks one, it stays across style changes. Pokémon defaults to None, and its 0 mm
+  choice makes the card a solid rectangle (`squarePokemonCorners`: soft or transparent outline pixels take the first
+  solid colour inward), and 1/2 mm bleed repeats the squared card's edge pixels outward. The Pokémon preview shows the
+  chosen corners and bleed (`renderPokemonPreview`, the same compose step as the download). Rounded files end in `-rounded.png`; 0 mm files end in `-0mm-bleed.png`.
 - Bleed: for print export the card's own outermost pixel row/column is stretched outward (the TCG path
   stretches the black border graphic instead); the edge is first flattened onto the corner colour so no
   semi-transparent edge pixel (Link) leaves a see-through strip. The anime edges are not one flat colour (grey
@@ -454,3 +458,11 @@ Everything runs in the browser.
 - **Bundled card fonts load in parallel** (`loadBundledCardFonts`); none is registered unless all five load.
 - **Pokémon frames use lossless WebP in five folders** (`ex`, `ex-ecard`, `scarlet-violet`, `sun-and-moon`, `x-and-y-black-white`; 1,025 files, about 137 MB smaller). Each file was verified pixel-identical to its PNG (same dimensions and alpha, same colour wherever a pixel is visible). Frames in the top-level, `trainer` and `energy` folders stay PNG because WebP saved little there and made seven files larger. `framePath` in `lib/pokemon-card-creator/model.ts` and `exTexturePath` in `render.ts` encode this split, so a new frame must use the extension its folder uses. `scripts/prepare-trainer-full-art-frames.cjs` still writes PNGs (trainer folder), which is consistent. Original PNGs were kept outside the repo.
 - **Icons** live in `components/icons/` (import from `@/components/icons`), not `public/`, so they are not served as downloadable files.
+
+## Positioning artwork on the preview
+
+Both creators let the artwork be dragged on the card preview (mouse, pen or touch) and pinched to zoom
+(`app/card-creator/shared/useArtDrag.ts`, math in `lib/card-creator/art-drag.ts`). Only a press that starts on
+artwork is captured, so the page still scrolls elsewhere; on full-art cards that is the whole card. The Pokémon
+pre-evolution portrait drags separately. The zoom slider stays visible; horizontal and vertical crop sliders are
+behind "Show horizontal and vertical sliders" (also the keyboard route).

@@ -1,18 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { animeSupported, attributeNames, cardStyles, cardTemplate, defaults, editions, fields, editionPositionOf, isAnime, isFullArt, isGrandmaster, isTemplateId, LIMITED_TOTAL, labels, retypeMonsterType, templates, titleColors, type Card, type FieldId, type Issues } from '../../../lib/card-creator/model';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { animeSupported, attributeNames, cardStyles, cardTemplate, defaults, editions, fields, editionPositionOf, isAnime, isFullArt, isGrandmaster, isTemplateId, LIMITED_TOTAL, labels, retypeMonsterType, template, templates, titleColors, type Card, type FieldId, type Issues } from '../../../lib/card-creator/model';
 import { decodeArtwork } from '../../../lib/card-creator/artwork';
-import { loadGraphics, requiredGraphicUrls, type Images } from '../../../lib/card-creator/render';
+import { artworkBox, loadGraphics, renderCard, requiredGraphicUrls, type Images } from '../../../lib/card-creator/render';
 import { DEFAULT_SHADOW_LEVEL, DEFAULT_SHADOW_SCOPE, SHADOW_LEVELS, isShadowScope, shadowLevelLabel, type ShadowLevel, type ShadowScope } from '../../../lib/card-sheet/shadow';
-import { DIGITAL_CORNER_RADIUS_MM, exportPng, printGeometry, renderPrint, type Bleed, type CornerStyle } from '../../../lib/card-creator/print';
-import { loadAnimeStatFont, loadBundledCardFonts, type CardFonts } from '../../../lib/card-creator/fonts';
+import { DIGITAL_CORNER_RADIUS_MM, composeCardBleed, exportPng, printGeometry, renderPrint, } from '../../../lib/card-creator/print';
+import { BLEED_CHOICES, bleedChoiceLabel, bleedSettings, isBleedChoice, type BleedChoice } from '../../../lib/card-creator/bleed-choice';
+import { fontStyle, loadAnimeStatFont, loadBundledCardFonts, type CardFonts } from '../../../lib/card-creator/fonts';
 import styles from '../shared/editor-shared.module.css';
 import { liftCanvasInPlace } from '../../../lib/card-sheet/shadow-canvas';
 import { useLiftedBitmap } from '../useLiftedBitmap';
 import EditorSection from '../shared/EditorSection';
 import PreviewDock from '../shared/PreviewDock';
+import { useArtDrag, type DragTarget } from '../shared/useArtDrag';
 import AdvancedToggle, { AdvancedHint } from '../shared/AdvancedToggle';
+import SplitPanel from '../shared/SplitPanel';
+import { splitDetails, splitTextFields, withPieceText } from '../../../lib/card-creator/split';
+import type { ImageSize } from '../../../lib/card-split/geometry';
 
 export default function CardEditor() {
   const [card, setCard] = useState<Card>({ ...defaults });
@@ -25,11 +30,8 @@ export default function CardEditor() {
   const [issues, setIssues] = useState<Issues>({});
   const [overlay, setOverlay] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [bleed,setBleed]=useState<Bleed>(0);
-  // 'image' downloads are for screens (bleed 0); 'print' adds bleed and always has square corners.
-  const [exportMode,setExportMode]=useState<'image'|'print'>('image');
   // null follows the card style: anime cards are square by default (like the show's artwork), TCG cards rounded.
-  const [imageCorners,setImageCorners]=useState<CornerStyle|null>(null);
+  const [pickedBleed,setPickedBleed]=useState<BleedChoice|null>(null);
   const [lift,setLift]=useState<ShadowLevel>(DEFAULT_SHADOW_LEVEL);
   const [liftScope,setLiftScope]=useState<ShadowScope>(DEFAULT_SHADOW_SCOPE);
   const [liftPreview,setLiftPreview]=useState(true);
@@ -37,6 +39,7 @@ export default function CardEditor() {
   // Artwork-only preview lifts the artwork under the untouched frame; whole-card preview lifts the finished canvas.
   const previewArtwork=useLiftedBitmap(artwork,previewLift,liftScope==='art');
   const [advanced,setAdvanced]=useState(false);
+  const [cropSliders,setCropSliders]=useState(false);
   const [fonts,setFonts]=useState<CardFonts>({});
   const [,setFontStatus]=useState('Loading bundled card fonts…');
   const [fontBusy,setFontBusy]=useState(true);
@@ -47,11 +50,12 @@ export default function CardEditor() {
   const faces=useRef<FontFace[]>([]);
   const fontGeneration=useRef(0);
   const downloadUrls=useRef<string[]>([]);
-  const geometry=printGeometry(bleed);
   const selectedTemplate=cardTemplate(card);
   const anime=isAnime(card);
   const fullArt=isFullArt(card),grandmaster=isGrandmaster(card);
-  const cornerStyle:CornerStyle=exportMode==='print' ? 'square' : imageCorners ?? (anime ? 'square' : 'rounded');
+  const bleedChoice:BleedChoice=pickedBleed ?? (anime ? '0' : 'none');
+  const {bleed,corners:cornerStyle}=bleedSettings(bleedChoice);
+  const geometry=printGeometry(bleed);
   // Only the layers this card draws are downloaded; switching template or options loads the rest on demand.
   const neededUrls=requiredGraphicUrls(card);
   const neededKey=neededUrls.join('|');
@@ -95,6 +99,37 @@ export default function CardEditor() {
     try { setIssues(renderPrint(canvas.current,card,images,previewArtwork,bleed,overlay,fonts,cornerStyle)); if(previewLift>0&&liftScope==='card')liftCanvasInPlace(canvas.current,previewLift); }
     catch (error: unknown) { setFailure(error instanceof Error ? error.message : 'Preview failed.'); }
   }, [ready,images,card,previewArtwork,overlay,bleed,fonts,cornerStyle,previewLift,liftScope]);
+
+  const dragTargets=():DragTarget[]=>{
+    if(!artwork||!ready)return [];
+    // Template pixels to preview pixels: the card is scaled to the trim size and sits inside any bleed.
+    const box=artworkBox(card),sx=geometry.trimWidth/template.width,sy=geometry.trimHeight/template.height;
+    return [{box:{x:geometry.left+box.x*sx,y:geometry.top+box.y*sy,width:box.width*sx,height:box.height*sy},art:artwork,
+      position:{x:card.artX,y:card.artY,zoom:card.artZoom},
+      onChange:({x,y,zoom})=>setCard(previous=>({...previous,artX:x,artY:y,artZoom:zoom}))}];
+  };
+  useArtDrag(canvas,dragTargets());
+
+  const [splitOpen,setSplitOpen]=useState(false);
+  const splitAnchor=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(splitOpen)splitAnchor.current?.scrollIntoView({block:'start'});},[splitOpen]);
+  const splitDesign=useMemo(()=>{
+    const box=artworkBox(card);
+    return {width:template.width,height:template.height,region:[box.x,box.y,box.width,box.height] as const,rounded:false,wholeCard:isFullArt(card)};
+  },[card]);
+  // The card without its artwork, which the grid splitter paints itself; returns the layer that belongs beneath it.
+  const renderSplitOverlay=useCallback(async(target:HTMLCanvasElement,size?:ImageSize,_clean?:boolean,text?:Record<string,string>)=>{
+    const piece=withPieceText(card,text);
+    const graphics=await loadGraphics(requiredGraphicUrls(piece));
+    await document.fonts.ready;
+    const issues=renderCard(target,piece,graphics,null,false,fonts,{size,layer:'over'});
+    const problem=Object.entries(issues).find(([id])=>id!=='artwork')?.[1];
+    if(problem)throw new Error(problem);
+    if(isAnime(piece))return null;
+    const underlay=document.createElement('canvas');
+    renderCard(underlay,piece,graphics,null,false,fonts,{size,layer:'under'});
+    return underlay;
+  },[card,fonts]);
 
   async function download() {
     if(!ready)return;
@@ -158,18 +193,18 @@ export default function CardEditor() {
           <label htmlFor="card-artwork">Choose your artwork</label>
           <input ref={upload} id="card-artwork" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="artwork-help artwork-status"
             onChange={event=>{ void chooseArtwork(event.target.files?.[0]); event.target.value=''; }} />
-          <p id="artwork-help">PNG, JPEG or WebP · up to 10 MB and 16 megapixels. Adjust the crop after uploading.</p>
+          <p id="artwork-help">PNG, JPEG or WebP · up to 10 MB and 16 megapixels. After uploading, drag it on the card to position it.</p>
           <p id="artwork-status" role="status">{uploading ? 'Reading artwork…' : artName || 'Your artwork stays in this browser. Nothing is uploaded.'}</p>
           {artwork && <button type="button" onClick={clearArtwork}>Remove artwork</button>}
           {artwork && <fieldset><legend>Artwork position</legend>
-            <p className={styles.note}>Choose which part of the image is visible. Zoom in to make room to move in both directions.</p>
-            {([{id:'artX',label:'Horizontal crop',min:0,max:1,step:0.01},
-              {id:'artY',label:'Vertical crop',min:0,max:1,step:0.01},
-              {id:'artZoom',label:'Artwork zoom',min:1,max:4,step:0.01}] as const).map(control=><div className={styles.field} key={control.id}>
+            <p className={styles.note}>Drag the artwork on the card preview to move it, or pinch with two fingers to zoom. Zoom in to make room to move in both directions.</p>
+            {([{id:'artZoom',label:'Artwork zoom',min:1,max:4},
+              ...(cropSliders?[{id:'artX',label:'Horizontal crop',min:0,max:1},{id:'artY',label:'Vertical crop',min:0,max:1}] as const:[])] as const).map(control=><div className={styles.field} key={control.id}>
                 <label htmlFor={control.id}>{control.label}: {Math.round(card[control.id]*100)}%</label>
-                <input id={control.id} type="range" min={control.min} max={control.max} step={control.step} value={card[control.id]}
+                <input id={control.id} type="range" min={control.min} max={control.max} step={0.01} value={card[control.id]}
                   onChange={event=>setCard(previous=>({...previous,[control.id]:Number(event.target.value)}))} />
               </div>)}
+            <label className={styles.checkbox}><input type="checkbox" checked={cropSliders} onChange={event=>setCropSliders(event.target.checked)} />Show horizontal and vertical sliders</label>
             <button type="button" onClick={()=>setCard(previous=>({...previous,artX:0.5,artY:0.5,artZoom:1}))}>Reset artwork position</button>
           </fieldset>}
           {uploadError && <p className={styles.error} role="alert">{uploadError}</p>}
@@ -303,23 +338,9 @@ export default function CardEditor() {
         <p className={styles.note} role="status">{exportStatus}</p>
         <details className={styles.optional}>
           <summary>Export options</summary>
-          <div className={styles.field}><label htmlFor="card-export-mode">Download as</label>
-            <select id="card-export-mode" value={exportMode} onChange={event=>{
-              if(event.target.value==='print'){setExportMode('print');setBleed(previous=>previous===0?2:previous);}
-              else{setExportMode('image');setBleed(0);}
-            }}>
-              <option value="image">Image — for screens</option>
-              <option value="print">Print-ready — square corners with bleed</option>
-            </select></div>
-          {exportMode==='image'&&<div className={styles.field}><label htmlFor="card-corners">Corners</label>
-            <select id="card-corners" value={cornerStyle} onChange={event=>{const value=event.target.value;if(value==='rounded'||value==='square')setImageCorners(value);}}>
-              <option value="rounded">Rounded ({DIGITAL_CORNER_RADIUS_MM} mm radius)</option>
-              <option value="square">Square</option>
-            </select>
-            {anime&&<p className={styles.note}>Anime cards are square by default; choose Rounded if you want the look of a trimmed physical card.</p>}</div>}
           <div className={styles.field}><label htmlFor="card-bleed">Print bleed</label>
-            <select id="card-bleed" value={bleed} onChange={event=>{const next=Number(event.target.value) as Bleed;setBleed(next);if(next>0)setExportMode('print');}}>
-              <option value={0}>None — 59 × 86 mm</option><option value={1}>1 mm per edge — 61 × 88 mm</option><option value={2}>2 mm per edge — 63 × 90 mm</option>
+            <select id="card-bleed" value={bleedChoice} onChange={event=>{if(isBleedChoice(event.target.value))setPickedBleed(event.target.value);}}>
+              {BLEED_CHOICES.map(choice=>{const size=printGeometry(bleedSettings(choice).bleed);return <option key={choice} value={choice}>{bleedChoiceLabel(choice,size.widthMm,size.heightMm)}</option>;})}
             </select></div>
           <div className={styles.field}><label htmlFor="card-shadow-lift">Clear sticker shadow lift</label>
             <select id="card-shadow-lift" value={lift} onChange={event=>setLift(Number(event.target.value) as ShadowLevel)}>
@@ -334,13 +355,22 @@ export default function CardEditor() {
             <label className={styles.checkbox}><input type="radio" name="card-lift-preview" checked={liftPreview} onChange={()=>setLiftPreview(true)} />Yes (preview only; it can look lighter on screen)</label></fieldset>}
           {lift>0&&<p className={styles.note}>Lightens and spreads apart only the dark tones in the downloaded PNG so fine detail does not clog when printed on clear sticker paper; midtones and bright areas are not changed. The preview stays unchanged. Use the Card Sheet Maker test sheet to choose a level, and do not apply a lift again in the sheet maker or PDF combiner.</p>}
           <p className={styles.note}>{geometry.width} × {geometry.height} pixels · 300 PPI. Trim size: 59 × 86 mm.</p>
-          {cornerStyle==='rounded'&&<p className={styles.note}>Transparent {DIGITAL_CORNER_RADIUS_MM} mm corners are intended for screen use. Choose Print-ready for printing.</p>}
+          {cornerStyle==='rounded'&&<p className={styles.note}>Transparent {DIGITAL_CORNER_RADIUS_MM} mm rounded corners are intended for screen use. Choose 0 mm or more for printing.</p>}
           {bleed>0&&cornerStyle==='square'&&<p className={styles.note}>{grandmaster ? 'Bleed is plain black around the card;' : anime||card.style==='extended' ? 'Bleed repeats the card’s own edge pixels and may show streaks;' : 'Bleed repeats the outer border’s edge pixels and may show streaks;'} it is not original extended artwork. Card contents stay the same size.</p>}
           {cornerStyle==='square'&&<p className={styles.note}>Print at the stated size without “fit to page.” PNG includes a 300 PPI density hint, but printer software may ignore it.</p>}
         </details>
         {advanced&&<label className={styles.checkbox}><input type="checkbox" checked={overlay} onChange={event=>setOverlay(event.target.checked)} />Show layout guides (not included in downloads)</label>}
+        <button type="button" className={styles.reset} aria-expanded={splitOpen} onClick={()=>splitOpen?splitAnchor.current?.scrollIntoView({block:'start'}):setSplitOpen(true)}>Split into a card grid…</button>
       </section>
     </div>
-    <PreviewDock source={canvas} stage={stage} classes={styles} />
+    <div ref={splitAnchor}>
+      {splitOpen&&<SplitPanel game="yugioh" art={artwork} design={splitDesign} details={splitDetails(card)} textFields={splitTextFields(card)}
+        fontFamily={fontStyle('name',fonts).family} renderOverlay={renderSplitOverlay}
+        framedBleed={(target,trim,_clean,splitBleed)=>composeCardBleed(target,trim,card,images,splitBleed)}
+        simpleNote={anime?'Uneven grids use a simple border with ATK and DEF, because the card frame would distort.':'Uneven grids use a simple border with your name and card details, because the card frame would distort.'}
+        windowNote="This card style shows art only in its window. Choose Extended art or Grand Master Rare to see more of the picture."
+        onChooseArt={file=>void chooseArtwork(file)} busy={uploading||fontBusy||statBusy||!ready} onClose={()=>setSplitOpen(false)} />}
+    </div>
+    {!splitOpen&&<PreviewDock source={canvas} stage={stage} classes={styles} />}
   </div>;
 }

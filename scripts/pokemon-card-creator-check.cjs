@@ -50,6 +50,13 @@ function imageSize(file) {
   }
   throw new Error("Unsupported image encoding: " + file);
 }
+test("the preview keeps one card size and scales the bleed to the chosen card", () => {
+  const { pokemonPreviewGeometry } = load("lib/pokemon-card-creator/geometry");
+  assert.deepEqual([0, 1, 2].map((bleed) => pokemonPreviewGeometry(bleed).width), [744, 768, 791]);
+  const jumbo = pokemonPreviewGeometry(2, "jumbo");
+  assert.equal(jumbo.trimWidth, 744);
+  assert.equal(jumbo.left, 11);
+});
 test("Pokémon print geometry preserves trim size at every bleed setting", () => {
   for (const [bleed, width, height] of [
     [0, 744, 1039],
@@ -84,6 +91,7 @@ test("jumbo export geometry is 133.4 x 187 mm at 300 PPI, matching the jumbo she
   assert.throws(() => pokemonPrintGeometry(1, "giant"), /Unsupported card size/);
   assert.equal(model.pokemonDownloadFilename({ supertype: "pokemon", name: "Leafling" }, 1, "jumbo"), "pokemon-leafling-jumbo-300ppi-1mm-bleed.png");
   assert.equal(model.pokemonDownloadFilename({ supertype: "pokemon", name: "Leafling" }, 0), "pokemon-leafling-300ppi-0mm-bleed.png");
+  assert.equal(model.pokemonDownloadFilename({ supertype: "pokemon", name: "Leafling" }, 0, "standard", "rounded"), "pokemon-leafling-300ppi-rounded.png");
 });
 test("every frame source size maps onto the 744 x 1039 trim by whole-pixel copying, never resampling", () => {
   const { trimWidth, trimHeight } = pokemonPrintGeometry(0);

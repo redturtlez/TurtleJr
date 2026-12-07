@@ -3,8 +3,9 @@ import { renderCard, type Images } from './render';
 import type { CardFonts } from './fonts';
 import { liftBitmap, liftCanvas } from '../card-sheet/shadow-canvas';
 import type { ShadowLevel, ShadowScope } from '../card-sheet/shadow';
+import type { CornerStyle } from './bleed-choice';
 export type Bleed = 0 | 1 | 2;
-export type CornerStyle = 'square' | 'rounded';
+export type { CornerStyle };
 export const DIGITAL_CORNER_RADIUS_MM = 1;
 export function digitalCornerRadiusPixels(): number { return Math.round(DIGITAL_CORNER_RADIUS_MM*300/25.4); }
 export function printGeometry(bleed: Bleed) {
@@ -51,19 +52,15 @@ function applyRoundedCorners(canvas: HTMLCanvasElement): void {
   ctx.lineTo(radius,height);ctx.quadraticCurveTo(0,height,0,height-radius);
   ctx.lineTo(0,radius);ctx.quadraticCurveTo(0,0,radius,0);ctx.closePath();ctx.fill();ctx.restore();
 }
-export function renderPrint(target: HTMLCanvasElement, card: Card, images: Images, artwork: ImageBitmap|null, bleed: Bleed, guides: boolean, fonts: CardFonts, cornerStyle: CornerStyle='square'): Issues {
-  if(cornerStyle==='rounded'&&bleed!==0)throw new Error('Rounded digital export does not support print bleed.');
-  const source=document.createElement('canvas');
-  const issues=renderCard(source,card,images,artwork,guides,fonts);
-  const g=printGeometry(bleed),trim=document.createElement('canvas'),border=document.createElement('canvas');
-  trim.width=border.width=g.trimWidth; trim.height=border.height=g.trimHeight;
-  const ctx=trim.getContext('2d'),bg=border.getContext('2d');
-  if(!ctx||!bg) throw new Error('Canvas unavailable.');
-  ctx.imageSmoothingQuality='high';bg.imageSmoothingQuality='high';
-  ctx.drawImage(source,0,0,g.trimWidth,g.trimHeight);
+/** Adds this card style's bleed around a finished trim-size card. */
+export function composeCardBleed(target: HTMLCanvasElement, trim: HTMLCanvasElement, card: Card, images: Images, bleed: Bleed): void {
+  const border=document.createElement('canvas');border.width=trim.width;border.height=trim.height;
+  const bg=border.getContext('2d');
+  if(!bg) throw new Error('Canvas unavailable.');
+  bg.imageSmoothingQuality='high';
   if(isGrandmaster(card)) {
     // Extending the hieroglyphs would streak them, so the bleed is plain black like the border's background.
-    bg.fillStyle='#000000';bg.fillRect(0,0,g.trimWidth,g.trimHeight);
+    bg.fillStyle='#000000';bg.fillRect(0,0,border.width,border.height);
     composePrint(target,trim,border,bleed);
   } else if(isAnime(card)||card.style==='extended') {
     // The anime frame is the whole card, so its own outer pixels (not the TCG black border graphic) are extended into the bleed.
@@ -73,9 +70,21 @@ export function renderPrint(target: HTMLCanvasElement, card: Card, images: Image
     const asset=borderId ? assets[borderId] : undefined;
     const image=asset ? images[asset.url] : undefined;
     if(!image)throw new Error('Border graphic unavailable.');
-    bg.drawImage(image,0,0,g.trimWidth,g.trimHeight);
+    bg.drawImage(image,0,0,border.width,border.height);
     composePrint(target,trim,border,bleed);
   }
+}
+export function renderPrint(target: HTMLCanvasElement, card: Card, images: Images, artwork: ImageBitmap|null, bleed: Bleed, guides: boolean, fonts: CardFonts, cornerStyle: CornerStyle='square'): Issues {
+  if(cornerStyle==='rounded'&&bleed!==0)throw new Error('Rounded digital export does not support print bleed.');
+  const source=document.createElement('canvas');
+  const issues=renderCard(source,card,images,artwork,guides,fonts);
+  const g=printGeometry(bleed),trim=document.createElement('canvas');
+  trim.width=g.trimWidth; trim.height=g.trimHeight;
+  const ctx=trim.getContext('2d');
+  if(!ctx) throw new Error('Canvas unavailable.');
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(source,0,0,g.trimWidth,g.trimHeight);
+  composeCardBleed(target,trim,card,images,bleed);
   if(cornerStyle==='rounded')applyRoundedCorners(target);
   return issues;
 }

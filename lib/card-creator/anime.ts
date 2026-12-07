@@ -31,6 +31,12 @@ const MARKER_BOXES: Readonly<Record<LinkArrowKey, DesignBox>> = {
   'down-left': [0, 418, 43, 43], 'down': [161.5, 437, 97, 24], 'down-right': [378, 418, 43, 43],
 };
 
+/** The anime artwork window as [x, y, width, height] in template pixels. */
+export function animeArtBox(): [number, number, number, number] {
+  const [x, y, w, h] = ANIME_ART, sx = template.width / DESIGN_WIDTH, sy = template.height / DESIGN_HEIGHT;
+  return [x * sx, y * sy, w * sx, h * sy];
+}
+
 /**
  * Left x positions (design space) of the stars for a level, left to right.
  * A single star is centred on the card (as on the anime Kuriboh card); more stars expand outwards
@@ -72,7 +78,7 @@ function drawStat(ctx: CanvasRenderingContext2D, text: string, box: readonly [nu
 
 /** Draws an anime-style card. Text fields are not drawn: the anime layout carries no name, type or effect text. */
 export function drawAnime(ctx: CanvasRenderingContext2D, card: Card, parts: AnimeParts, images: Images, artwork: ImageBitmap | null,
-  errors: Issues, fonts: CardFonts, guides: boolean): void {
+  errors: Issues, fonts: CardFonts, guides: boolean, omitArt = false): void {
   const selected = cardTemplate(card);
   const [fx, fy, fr, fb] = [0, 0, template.width, template.height];
   const sx = (fr - fx) / DESIGN_WIDTH, sy = (fb - fy) / DESIGN_HEIGHT;
@@ -81,7 +87,9 @@ export function drawAnime(ctx: CanvasRenderingContext2D, card: Card, parts: Anim
   const [ax, ay, aw, ah] = box(ANIME_ART);
   ctx.save();
   ctx.beginPath(); ctx.rect(ax, ay, aw, ah); ctx.clip();
-  if (artwork) {
+  if (omitArt) {
+    // The grid splitter paints the artwork itself, so the window stays transparent.
+  } else if (artwork) {
     const crop = errors.artwork ? coverCrop(artwork.width, artwork.height, aw, ah)
       : coverCrop(artwork.width, artwork.height, aw, ah, card.artX, card.artY, card.artZoom);
     ctx.drawImage(artwork, ...crop, ax, ay, aw, ah);

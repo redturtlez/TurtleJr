@@ -1,7 +1,7 @@
 import { assets, cardTemplate, typeText, formattedTypeText, fieldText, layoutFields, animeParts, graphics, grandmasterAsset, isAnime, isFullArt, isGrandmaster, limitedText, labels, rect, template, validateCard, type Asset, type Card, type Field, type Issues } from './model';
 import { coverCrop, wrapText } from './layout';
 import { fontStyle, type CardFonts } from './fonts';
-import { drawAnime } from './anime';
+import { drawAnime, animeArtBox } from './anime';
 
 const GRANDMASTER_LAYERS = ['artbox', 'textbox', 'border'] as const;
 /** Where the text box sits on every TCG frame, and how much of the frame's own box covers full art. */
@@ -184,15 +184,20 @@ function drawAsset(ctx: CanvasRenderingContext2D, asset: Asset, images: Images):
 }
 
 /** Everything between the frame and the symbols on full-art cards: background colour, art, text box and Grand Master border. */
-function drawFullArt(ctx: CanvasRenderingContext2D, card: Card, images: Images, frame: HTMLImageElement, frameBounds: Asset['bounds'], artwork: ImageBitmap | null, errors: Issues): void {
+function drawFullArt(ctx: CanvasRenderingContext2D, card: Card, images: Images, frame: HTMLImageElement, frameBounds: Asset['bounds'], artwork: ImageBitmap | null, errors: Issues, layer?: CardLayer): void {
   const grandmaster = isGrandmaster(card);
-  const { width, height } = ctx.canvas;
+  const { width, height } = template;
   const [left, top, right, bottom] = rect(template.artwork);
   ctx.save();
-  ctx.fillStyle = errors.artBackground ? '#e8e1d4' : card.artBackground;
-  ctx.fillRect(left,top,right-left,bottom-top);
-  if (grandmaster) drawAsset(ctx, grandmasterAsset('artbox'), images);
-  if (artwork) {
+  if (layer !== 'over') {
+    ctx.fillStyle = errors.artBackground ? '#e8e1d4' : card.artBackground;
+    ctx.fillRect(left,top,right-left,bottom-top);
+    if (grandmaster) drawAsset(ctx, grandmasterAsset('artbox'), images);
+  }
+  if (layer === 'under') { ctx.restore(); return; }
+  if (layer === 'over') {
+    // The caller paints its own artwork underneath.
+  } else if (artwork) {
     const crop = errors.artwork ? coverCrop(artwork.width,artwork.height,width,height)
       : coverCrop(artwork.width,artwork.height,width,height,card.artX,card.artY,card.artZoom);
     ctx.drawImage(artwork,...crop,0,0,width,height);
@@ -219,18 +224,41 @@ function drawFullArt(ctx: CanvasRenderingContext2D, card: Card, images: Images, 
   ctx.restore();
 }
 
-/** One source-coordinate draw path for preview and future export. No state or network. */
-export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images, artwork: ImageBitmap | null, overlay: boolean, fonts: CardFonts = {}): Issues {
+/** The window the uploaded artwork is fitted to, in template pixels. Full-art cards fit it to the whole card. */
+export function artworkBox(card: Card): { x: number; y: number; width: number; height: number } {
+  if (animeParts(card)) {
+    const [x,y,width,height] = animeArtBox();
+    return { x, y, width, height };
+  }
+  if (isFullArt(card)) return { x: 0, y: 0, width: template.width, height: template.height };
+  const [left,top,right,bottom] = rect(template.artwork);
+  return { x: left, y: top, width: right-left, height: bottom-top };
+}
+
+/**
+ * For the grid splitter, which paints the artwork itself: 'under' is what lies beneath the artwork and 'over' is
+ * everything above it, transparent where the artwork shows. Drawing 'under', the artwork, then 'over' gives the card.
+ */
+export type CardLayer = 'under' | 'over';
+export interface CardOutput { size?: { width: number; height: number }; layer?: CardLayer }
+
+/** One source-coordinate draw path for preview and export. No state or network. */
+export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images, artwork: ImageBitmap | null, overlay: boolean, fonts: CardFonts = {}, output: CardOutput = {}): Issues {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is unavailable in this browser.');
-  canvas.width = template.width;
-  canvas.height = template.height;
+  const { layer, size = template } = output;
+  canvas.width = size.width;
+  canvas.height = size.height;
   ctx.clearRect(0,0,canvas.width,canvas.height);
+  // Everything below is laid out in template pixels, whatever the output size.
+  ctx.scale(size.width/template.width, size.height/template.height);
+  if (output.size) ctx.imageSmoothingQuality = 'high';
   const errors = validateCard(card);
   const selected = cardTemplate(card);
   const anime = animeParts(card);
   if (anime) {
-    drawAnime(ctx, card, anime, images, artwork, errors, fonts, overlay);
+    // Nothing lies beneath the artwork on an anime card.
+    if (layer !== 'under') drawAnime(ctx, card, anime, images, artwork, errors, fonts, overlay, layer === 'over');
     return errors;
   }
   // Source order places artwork above the outer border and beneath the frame.
@@ -238,9 +266,11 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
   const fullArt = isFullArt(card);
   for (const asset of graphics({ ...card, level: errors.level ? 1 : card.level })) {
     if (!fullArt && asset.url === assets[selected.frameId]?.url) {
+      if (layer === 'under') break;
       ctx.save();
       ctx.beginPath(); ctx.rect(left,top,right-left,bottom-top); ctx.clip();
-      if (artwork) {
+      if (layer === 'over') ctx.clearRect(left,top,right-left,bottom-top);
+      else if (artwork) {
         const crop = errors.artwork ? coverCrop(artwork.width,artwork.height,right-left,bottom-top)
           : coverCrop(artwork.width,artwork.height,right-left,bottom-top,card.artX,card.artY,card.artZoom);
         ctx.drawImage(artwork,...crop,left,top,right-left,bottom-top);
@@ -256,9 +286,15 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
     const [x,y,r,b] = rect(asset.bounds);
     ctx.globalAlpha=asset.opacity;
     ctx.drawImage(image,x,y,r-x,b-y);
-    if (fullArt && asset.url === assets[selected.frameId]?.url) drawFullArt(ctx, card, images, image, asset.bounds, artwork, errors);
+    if (fullArt && asset.url === assets[selected.frameId]?.url) {
+      // Full art hides the frame and border, so the 'over' layer starts clean above them.
+      if (layer === 'over') ctx.clearRect(0,0,template.width,template.height);
+      drawFullArt(ctx, card, images, image, asset.bounds, artwork, errors, layer);
+      if (layer === 'under') break;
+    }
   }
   ctx.globalAlpha=1;
+  if (layer === 'under') return errors;
   const fields = layoutFields(card).filter(field=>!(selected.hideLevels&&field.id==='defense')).map(field=>field.id==='lore' && selected.effectRegion ? {...field,bounds:selected.effectRegion} : field);
   if(selected.materialsRegion && card.summon_materials && !errors.summon_materials){
     const materials:Field={...fields.find(field=>field.id==='lore')!,bounds:selected.materialsRegion};
@@ -287,7 +323,7 @@ export function renderCard(canvas: HTMLCanvasElement, card: Card, images: Images
   }
   if (overlay) {
     ctx.strokeStyle='#cf2828'; ctx.lineWidth=2;
-    const guides=[fullArt?[0,0,canvas.width,canvas.height]:template.artwork,...fields.map(f=>f.bounds),...(selected.materialsRegion?[selected.materialsRegion]:[])];
+    const guides=[fullArt?[0,0,template.width,template.height]:template.artwork,...fields.map(f=>f.bounds),...(selected.materialsRegion?[selected.materialsRegion]:[])];
     for (const bounds of guides) {
       const [x,y,r,b]=rect(bounds); ctx.strokeRect(x,y,r-x,b-y);
     }
