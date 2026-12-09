@@ -361,9 +361,9 @@ export default function CardEditor() {
           {cornerStyle==='rounded'&&<p className={styles.note}>Transparent {DIGITAL_CORNER_RADIUS_MM} mm rounded corners are intended for screen use. Choose 0 mm or more for printing.</p>}
           {bleed>0&&cornerStyle==='square'&&<p className={styles.note}>{grandmaster ? 'Bleed is plain black around the card;' : anime||card.style==='extended' ? 'Bleed repeats the card’s own edge pixels and may show streaks;' : 'Bleed repeats the outer border’s edge pixels and may show streaks;'} it is not original extended artwork. Card contents stay the same size.</p>}
           {cornerStyle==='square'&&<p className={styles.note}>Print at the stated size without “fit to page.” PNG includes a 300 PPI density hint, but printer software may ignore it.</p>}
+          <button type="button" className={styles.reset} aria-expanded={splitOpen} onClick={()=>splitOpen?splitAnchor.current?.scrollIntoView({block:'start'}):setSplitOpen(true)}>Split into a card grid…</button>
         </details>
         {advanced&&<label className={styles.checkbox}><input type="checkbox" checked={overlay} onChange={event=>setOverlay(event.target.checked)} />Show layout guides (not included in downloads)</label>}
-        <button type="button" className={styles.reset} aria-expanded={splitOpen} onClick={()=>splitOpen?splitAnchor.current?.scrollIntoView({block:'start'}):setSplitOpen(true)}>Split into a card grid…</button>
       </section>
     </div>
     <div ref={splitAnchor}>

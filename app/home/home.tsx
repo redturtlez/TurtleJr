@@ -24,7 +24,7 @@ export default function HomePage() {
           <div className={styles.portraitCard}>
             <div className={styles.portraitGlow} aria-hidden="true" />
             <Image src="/me.png" className={styles.portrait} fill sizes="(max-width: 760px) 78vw, 430px" alt="Portrait of Simonè Mineo" priority />
-            <div className={styles.profileLabel}><span aria-hidden="true">01</span><div><strong>Software engineer</strong><small>Building from wherever the problem is</small></div></div>
+            <div className={styles.profileLabel}><span aria-hidden="true"></span><div><strong>Software engineer</strong><small>Building a solution to whatever the problem is</small></div></div>
           </div>
           <div className={styles.socials}>
             <Link href="https://github.com/redturtlez" target="_blank" rel="noreferrer" aria-label="GitHub profile"><Github /></Link>

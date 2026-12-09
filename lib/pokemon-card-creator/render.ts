@@ -690,7 +690,7 @@ async function renderXyBlackWhitePokemon(ctx: CanvasRenderingContext2D, card: Po
   const nameWeight = card.nameBold ? "700" : "400",
     nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(51, Math.max(28, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   const nameScale = fitName(ctx, name, nameStyle, nameWeight, nameSize, 320);
   drawName(ctx, name, 183, 84, nameScale);
 
@@ -811,7 +811,7 @@ async function renderXyBlackWhiteExPokemon(ctx: CanvasRenderingContext2D, card: 
   const nameWeight = card.nameBold ? "700" : "400",
     nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(51, Math.max(28, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   let titleX = mega ? 175 : 183;
   if (mega) {
     const megaSymbol = await image(
@@ -956,7 +956,7 @@ async function renderLegacyPokemon(ctx: CanvasRenderingContext2D, card: PokemonC
   const nameWeight = card.nameBold ? "700" : "400",
     nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(49, Math.max(27, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   const nameScale = fitName(ctx, name, nameStyle, nameWeight, nameSize, 390);
   drawName(ctx, name, 58, 88, nameScale);
   const titleEnd = 58 + ctx.measureText(name).width * nameScale + 6;
@@ -1059,7 +1059,7 @@ async function renderSunMoonPokemon(ctx: CanvasRenderingContext2D, card: Pokemon
   const nameWeight = card.nameBold ? "700" : "400";
   const nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(58, Math.max(28, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   const nameScale = fitName(ctx, name, nameStyle, nameWeight, nameSize, 410 - (titleX - 134));
   drawName(ctx, name, titleX, 80, nameScale);
   titleX += ctx.measureText(name).width * nameScale + 8;
@@ -1178,7 +1178,7 @@ async function renderSunMoonGxPokemon(ctx: CanvasRenderingContext2D, card: Pokem
   const nameWeight = card.nameBold ? "700" : "400";
   const nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(52, Math.max(28, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   const nameScale = fitName(ctx, name, nameStyle, nameWeight, nameSize, 410 - gxWidth - 4 - (titleX - 141));
   drawName(ctx, name, titleX, 81, nameScale, Boolean(fullArt));
   titleX += ctx.measureText(name).width * nameScale + 4;
@@ -1272,7 +1272,7 @@ async function renderSwordShieldVstar(ctx: CanvasRenderingContext2D, card: Pokem
   const nameWeight = card.nameBold ? "700" : "400",
     nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(52, Math.max(28, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   const nameScale = fitName(ctx, name, nameStyle, nameWeight, nameSize, 385 - (titleX - 145));
   drawName(ctx, name, titleX, 82, nameScale, Boolean(fullArt));
 
@@ -1473,7 +1473,7 @@ export async function renderPokemon(canvas: HTMLCanvasElement, card: PokemonCard
   const nameWeight = card.nameBold ? "700" : "400",
     nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(58, Math.max(28, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   const nameScale = fitName(ctx, name, nameStyle, nameWeight, nameSize, 390 - (titleX - 142));
   drawName(ctx, name, titleX, nameBaseline, nameScale, Boolean(vmax));
   titleX += ctx.measureText(name).width * nameScale + 10;
@@ -1622,7 +1622,7 @@ async function renderScarletFullArtPokemon(ctx: CanvasRenderingContext2D, card: 
   const nameWeight = card.nameBold ? "700" : "400",
     nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(51, Math.max(28, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   // Full art has no symbol after the title, so the title may use the gap up to the "HP" label (18px clear).
   ctx.font = "700 56px PokemonFutura,PokemonGill,Arial,sans-serif";
   const fullArtHpWidth = ctx.measureText(card.hp || "—").width;
@@ -1681,7 +1681,7 @@ async function renderScarletExPokemon(ctx: CanvasRenderingContext2D, card: Pokem
   const nameWeight = card.nameBold ? "700" : "400",
     nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(51, Math.max(28, card.nameSize));
-  const rawName = card.name || "Untitled",
+  const rawName = card.name,
     name = mega ? `Mega ${rawName}` : rawName;
   const nameScale = fitName(ctx, name, nameStyle, nameWeight, nameSize, (mega ? 260 : 325));
   drawName(ctx, name, titleX, 81, nameScale, Boolean(mega || fullArt));
@@ -1765,7 +1765,7 @@ async function renderScarletPokemon(ctx: CanvasRenderingContext2D, card: Pokemon
   const nameWeight = card.nameBold ? "700" : "400",
     nameStyle = card.nameItalic ? "italic " : "";
   let nameSize = Math.min(51, Math.max(28, card.nameSize));
-  const name = card.name || "Untitled";
+  const name = card.name;
   const nameScale = fitName(ctx, name, nameStyle, nameWeight, nameSize, 340 - (titleX - 134));
   drawName(ctx, name, titleX, 81, nameScale);
   titleX += ctx.measureText(name).width * nameScale + 8;
@@ -1806,7 +1806,7 @@ async function renderNonPokemon(ctx: CanvasRenderingContext2D, card: PokemonCard
   ctx.textBaseline = "alphabetic";
   if (card.supertype === "trainer") {
     ctx.fillStyle = card.nameColor || "#111";
-    const trainerName = card.name || "Untitled Trainer";
+    const trainerName = card.name;
     const trainerScale = fitName(ctx, trainerName, card.nameItalic ? "italic " : "", card.nameBold ? "700" : "400", Math.min(58, Math.max(28, card.nameSize)), 640);
     drawName(ctx, trainerName, 48, 122, trainerScale);
     ctx.font = "400 27px PokemonGill,Arial,sans-serif";
@@ -1823,7 +1823,7 @@ async function renderNonPokemon(ctx: CanvasRenderingContext2D, card: PokemonCard
   }
   if (card.energyCardType === "special") {
     ctx.fillStyle = card.nameColor || "#111";
-    const energyName = card.name || "Custom Energy";
+    const energyName = card.name;
     const energyScale = fitName(ctx, energyName, card.nameItalic ? "italic " : "", card.nameBold ? "700" : "400", Math.min(52, Math.max(28, card.nameSize)), 450);
     drawName(ctx, energyName, 48, 121, energyScale);
     ctx.font = "400 27px PokemonGill,Arial,sans-serif";

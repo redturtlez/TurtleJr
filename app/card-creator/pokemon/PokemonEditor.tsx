@@ -103,7 +103,7 @@ export default function PokemonEditor() {
       if (text?.[BARE_KEY]) return renderPokemon(target, piece, null, null, output, { omitArt: true, frameOnly: true });
       for (const key of ["name", "hp", "move1Name", "move1Damage"] as const) {
         const value = text?.[key];
-        // A hidden name or HP keeps the zero-width space, so the renderer does not fall back to "Untitled" or a dash.
+        // A hidden name or HP keeps the zero-width space, so the renderer does not fall back to a dash for HP.
         if (value) piece[key] = value === HIDDEN_TEXT && key !== "name" && key !== "hp" ? "" : value;
       }
       if (text?.name === HIDDEN_TEXT) piece.subname = piece.suffix = "";
@@ -307,6 +307,15 @@ export default function PokemonEditor() {
                   ))}
                 </select>
               </div>
+              {supportsFullArt(card) && (
+                <div className={styles.field}>
+                  <label htmlFor="pk-illustration-style">Artwork frame</label>
+                  <select id="pk-illustration-style" value={card.illustrationStyle} onChange={(e) => set("illustrationStyle", e.target.value as PokemonCard["illustrationStyle"])}>
+                    <option value="standard">Standard</option>
+                    <option value="fullArt">Full Art illustration</option>
+                  </select>
+                </div>
+              )}
               <div className={styles.row}>
                 <div className={styles.field}>
                   <label htmlFor="pk-type">Energy type</label>
@@ -438,15 +447,6 @@ export default function PokemonEditor() {
                   </select>
                 </div>
               )}
-              {supportsFullArt(card) && (
-                <div className={styles.field}>
-                  <label htmlFor="pk-illustration-style">Artwork frame</label>
-                  <select id="pk-illustration-style" value={card.illustrationStyle} onChange={(e) => set("illustrationStyle", e.target.value as PokemonCard["illustrationStyle"])}>
-                    <option value="standard">Standard</option>
-                    <option value="fullArt">Full Art illustration</option>
-                  </select>
-                </div>
-              )}
               {isGxStage(card.stage) && (
                 <div className={styles.field}>
                   <label htmlFor="pk-gx-style">GX frame style</label>
@@ -538,13 +538,20 @@ export default function PokemonEditor() {
                   <EvolutionArtworkControls card={card} art={evolutionArt} set={set} choose={chooseEvolution} remove={removeEvolution} />
                 </>
               )}
-              <EditorSection number="03" title="Ability & attacks" classes={shared} />
-              {text("abilityName", "Ability name")}
-              {text("abilityText", "Ability text", true)}
-              <MoveFields number={1} card={card} set={set} />
-              <MoveFields number={2} card={card} set={set} />
-              {isGxStage(card.stage) && <GxMoveFields card={card} set={set} />}
-              {card.stage === "vstar" && <VstarPowerFields card={card} set={set} />}
+              <details className={shared.sectionGroup} open>
+                <summary className={shared.sectionHeader}>
+                  <h2>Ability & attacks</h2>
+                  <span aria-hidden="true">03</span>
+                </summary>
+                <Collapse title="Ability" hint={card.abilityName}>
+                  {text("abilityName", "Ability name")}
+                  {text("abilityText", "Ability text", true)}
+                </Collapse>
+                <MoveFields number={1} card={card} set={set} />
+                <MoveFields number={2} card={card} set={set} />
+                {isGxStage(card.stage) && <GxMoveFields card={card} set={set} />}
+                {card.stage === "vstar" && <VstarPowerFields card={card} set={set} />}
+              </details>
               <EditorSection number="04" title="Card details" classes={shared} />
               <div className={styles.row}>
                 <TypeSelect label="Weakness" value={card.weakness} onChange={(v) => set("weakness", v)} />
@@ -691,11 +698,11 @@ export default function PokemonEditor() {
               </p>
             )}
             {bleed > 0 && <p className={styles.note}>Bleed repeats the border’s edge pixels outward and squares off the corners; it is not original extended artwork. Card contents stay the same size.</p>}
+            <button type="button" className={styles.reset} aria-expanded={splitOpen} onClick={() => (splitOpen ? splitAnchor.current?.scrollIntoView({ block: "start" }) : setSplitOpen(true))}>
+              Split into a card grid…
+            </button>
+            <p className={styles.note}>Includes Pokémon, Trainer, and Energy card families.</p>
           </details>
-          <button type="button" className={styles.reset} aria-expanded={splitOpen} onClick={() => (splitOpen ? splitAnchor.current?.scrollIntoView({ block: "start" }) : setSplitOpen(true))}>
-            Split into a card grid…
-          </button>
-          <p className={styles.note}>Includes Pokémon, Trainer, and Energy card families.</p>
         </section>
       </div>
       <div ref={splitAnchor}>
@@ -1096,6 +1103,18 @@ function DexFields({ card, set }: { card: PokemonCard; set: Setter }) {
     </fieldset>
   );
 }
+/** A titled block of controls that folds away; `hint` shows beside the title so a folded block still says what it holds. */
+function Collapse({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <details className={shared.collapse} open>
+      <summary>
+        <span>{title}</span>
+        {hint && <small>{hint}</small>}
+      </summary>
+      <div className={shared.collapseBody}>{children}</div>
+    </details>
+  );
+}
 function MoveFields({ number, card, set }: { number: 1 | 2; card: PokemonCard; set: Setter }) {
   const prefix = `move${number}` as const,
     energyKey = `${prefix}Energy` as const,
@@ -1107,8 +1126,7 @@ function MoveFields({ number, card, set }: { number: 1 | 2; card: PokemonCard; s
     set(energyKey, next);
   }
   return (
-    <fieldset>
-      <legend>Attack {number}</legend>
+    <Collapse title={`Attack ${number}`} hint={[card[`${prefix}Name`], card[`${prefix}Damage`]].filter(Boolean).join(" · ")}>
       <div className={styles.row}>
         <div className={styles.field}>
           <label>Name</label>
@@ -1144,7 +1162,7 @@ function MoveFields({ number, card, set }: { number: 1 | 2; card: PokemonCard; s
         <label>Description</label>
         <textarea rows={2} value={card[`${prefix}Text`]} onChange={(e) => set(`${prefix}Text`, e.target.value)} />
       </div>
-    </fieldset>
+    </Collapse>
   );
 }
 
@@ -1156,8 +1174,7 @@ function GxMoveFields({ card, set }: { card: PokemonCard; set: Setter }) {
     set("gxMoveEnergy", next);
   }
   return (
-    <fieldset>
-      <legend>GX attack</legend>
+    <Collapse title="GX attack" hint={[card.gxMoveName, card.gxMoveDamage].filter(Boolean).join(" · ")}>
       <div className={styles.row}>
         <div className={styles.field}>
           <label htmlFor="pk-gx-move-name">Name (GX symbol added automatically)</label>
@@ -1193,7 +1210,7 @@ function GxMoveFields({ card, set }: { card: PokemonCard; set: Setter }) {
         <label htmlFor="pk-gx-move-text">Description</label>
         <textarea id="pk-gx-move-text" rows={2} value={card.gxMoveText} onChange={(e) => set("gxMoveText", e.target.value)} />
       </div>
-    </fieldset>
+    </Collapse>
   );
 }
 
@@ -1205,8 +1222,7 @@ function VstarPowerFields({ card, set }: { card: PokemonCard; set: Setter }) {
     set("vstarPowerEnergy", next);
   }
   return (
-    <fieldset>
-      <legend>VSTAR Power</legend>
+    <Collapse title="VSTAR Power" hint={card.vstarPowerName}>
       <div className={styles.field}>
         <label htmlFor="pk-vstar-power-type">Power type</label>
         <select id="pk-vstar-power-type" value={card.vstarPowerType} onChange={(e) => set("vstarPowerType", e.target.value as PokemonCard["vstarPowerType"])}>
@@ -1253,6 +1269,6 @@ function VstarPowerFields({ card, set }: { card: PokemonCard; set: Setter }) {
         <label htmlFor="pk-vstar-power-text">Description</label>
         <textarea id="pk-vstar-power-text" rows={3} value={card.vstarPowerText} onChange={(e) => set("vstarPowerText", e.target.value)} />
       </div>
-    </fieldset>
+    </Collapse>
   );
 }

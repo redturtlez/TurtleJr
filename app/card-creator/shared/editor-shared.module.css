@@ -29,6 +29,21 @@
 .page button:disabled { cursor:not-allowed; opacity:.55; }
 .primary,.page button.primary { width:100%; background:rgb(var(--accent)); color:rgb(var(--background)); font-weight:700; padding:11px 14px; font-size:14px; }
 .page button.primary:hover:not(:disabled) { background:rgb(var(--accent)/.88); }
+/* Folding blocks: .collapse for one block, .sectionGroup for a whole numbered section. */
+.collapse { border:1px solid rgb(var(--border)/.7); border-radius:10px; margin:10px 0 14px; background:rgb(var(--card)/.35); }
+.collapse > summary,.sectionGroup > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
+.collapse > summary::-webkit-details-marker,.sectionGroup > summary::-webkit-details-marker { display:none; }
+.collapse > summary { padding:12px 14px; font-size:14px; font-weight:600; }
+.collapse > summary small { flex:1; text-align:right; font-weight:400; color:rgb(var(--text)/.62); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.collapse[open] > summary small { display:none; }
+.collapse > summary::after,.sectionGroup > summary::after { content:""; flex:none; width:7px; height:7px; border-right:2px solid rgb(var(--accent)); border-bottom:2px solid rgb(var(--accent)); transform:rotate(45deg) translate(-2px,-2px); transition:transform .15s ease; }
+.collapse > summary::after { margin-left:auto; }
+.collapse[open] > summary::after,.sectionGroup[open] > summary::after { transform:rotate(-135deg) translate(-2px,-2px); }
+.collapseBody { padding:4px 14px 0; }
+.collapse .field:last-child { margin-bottom:14px; }
+.sectionGroup > .sectionHeader:first-child { border-top:1px solid rgb(var(--border)/.55); padding-top:22px; margin:24px 0 18px; }
+.sectionGroup > summary span { margin-left:auto; }
+.sectionGroup > summary::after { margin-left:4px; }
 .optional { border-top:1px solid rgb(var(--border)/.55); padding-top:16px; }
 .optional summary { cursor:pointer; font-size:14px; margin-bottom:16px; color:rgb(var(--accent)); }
 .checkbox { display:flex; align-items:center; gap:9px; font-size:13px; margin:16px 0; }
