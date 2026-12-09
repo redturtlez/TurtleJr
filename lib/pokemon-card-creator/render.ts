@@ -673,7 +673,7 @@ async function drawXyBlackWhiteMove(
   ctx.font = "700 42px PokemonGillCondensed,PokemonGill,Arial,sans-serif";
   ctx.fillText(name, 207, y);
   ctx.textAlign = "right";
-  ctx.font = "700 37px PokemonFuturaStdHeavy,PokemonFutura,Arial,sans-serif";
+  ctx.font = "700 42px PokemonFuturaStdHeavy,PokemonFutura,Arial,sans-serif";
   ctx.fillText(damage, 680, y);
   ctx.textAlign = "left";
   ctx.font = "400 30px PokemonGill,Arial,sans-serif";
@@ -779,7 +779,7 @@ async function drawXyBlackWhiteExMove(
   if (outlined) ctx.strokeText(name, 207, y);
   ctx.fillText(name, 207, y);
   ctx.textAlign = "right";
-  ctx.font = "700 37px PokemonFuturaStdHeavy,PokemonFutura,Arial,sans-serif";
+  ctx.font = "700 42px PokemonFuturaStdHeavy,PokemonFutura,Arial,sans-serif";
   if (outlined) ctx.strokeText(damage, 680, y);
   ctx.fillText(damage, 680, y);
   ctx.textAlign = "left";
@@ -941,7 +941,7 @@ async function drawLegacyMove(
   ctx.font = "700 39px PokemonGillCondensed,PokemonGill,Arial,sans-serif";
   ctx.fillText(name, 214, y);
   ctx.textAlign = "right";
-  ctx.font = "700 34px PokemonFuturaStdHeavy,PokemonFutura,Arial,sans-serif";
+  ctx.font = "700 39px PokemonFuturaStdHeavy,PokemonFutura,Arial,sans-serif";
   ctx.fillText(damage, 680, y);
   ctx.textAlign = "left";
   ctx.font = "400 27px PokemonGill,Arial,sans-serif";
@@ -1878,7 +1878,7 @@ async function drawMove(
   if (strokeOutline) ctx.strokeText(name, nameX, y);
   ctx.fillText(name, nameX, y);
   ctx.textAlign = "right";
-  ctx.font = "700 34px PokemonFuturaStdHeavy,PokemonFutura,Arial,sans-serif";
+  ctx.font = "700 42px PokemonFuturaStdHeavy,PokemonFutura,Arial,sans-serif";
   if (strokeOutline) ctx.strokeText(damage, damageRight, y);
   ctx.fillText(damage, damageRight, y);
   ctx.textAlign = "left";
