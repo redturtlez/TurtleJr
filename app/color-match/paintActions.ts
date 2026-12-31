@@ -3,9 +3,9 @@
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { mergeBackup } from "@/lib/color-match/backup";
-import { MAX_PAINTS, paintInputSchema, paintPatchSchema, paintSchema, type Paint } from "@/lib/color-match/shelf";
+import { MAX_PAINTS, paintInputSchema, paintSchema, type Paint } from "@/lib/color-match/shelf";
 import { prisma } from "@/lib/database";
-import { getShelf, paintColumns, toKind } from "./paintData";
+import { getShelf, paintColumns } from "./paintData";
 
 /** Errors come back as values, because production hides the message of a thrown one. */
 export type ShelfResult = { ok: true; shelf: Paint[] } | { ok: false; message: string };
@@ -36,13 +36,12 @@ export async function addPaintAction(input: unknown): Promise<ShelfResult> {
   });
 }
 
-export async function updatePaintAction(id: unknown, patch: unknown): Promise<ShelfResult> {
+export async function renamePaintAction(id: unknown, name: unknown): Promise<ShelfResult> {
   return asUser(async (userId) => {
     const paintId = idSchema.safeParse(id);
-    const changes = paintPatchSchema.safeParse(patch);
-    if (!paintId.success || !changes.success) return "That change is not valid.";
-    const { kind, ...rest } = changes.data;
-    await prisma.paintSwatch.updateMany({ where: { id: paintId.data, userId }, data: { ...rest, ...(kind ? { kind: toKind(kind) } : {}) } });
+    const newName = paintSchema.shape.name.safeParse(name);
+    if (!paintId.success || !newName.success) return "That name cannot be used.";
+    await prisma.paintSwatch.updateMany({ where: { id: paintId.data, userId }, data: { name: newName.data } });
   });
 }
 

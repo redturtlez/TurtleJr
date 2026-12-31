@@ -12,7 +12,7 @@ import styles from "./color-match.module.css";
 type Tab = "match" | "paints";
 
 export function ColorMatcher({ userId, initialShelf, problem }: { userId: string; initialShelf: Paint[] | null; problem: string }) {
-  const { shelf, saveError, add, change, remove, restore } = useShelf(initialShelf);
+  const { shelf, saveError, add, rename, remove, restore } = useShelf(initialShelf);
   const [tab, setTab] = useState<Tab>("match");
 
   return (
@@ -35,7 +35,7 @@ export function ColorMatcher({ userId, initialShelf, problem }: { userId: string
       <div hidden={tab !== "paints"}>
         <div className={styles.workspace}>
           <AddPaint canSave={!!shelf} onSave={add} />
-          <PaintShelf shelf={shelf} onChange={change} onRemove={remove} onRestore={restore} />
+          <PaintShelf shelf={shelf} onRename={rename} onRemove={remove} onRestore={restore} />
         </div>
       </div>
     </div>

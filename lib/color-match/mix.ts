@@ -6,7 +6,6 @@
  */
 import { toLinear, toSrgb, type Rgb } from "./color.ts";
 import { deltaE, linearToLab, type Lab } from "./difference.ts";
-import type { PaintKind } from "./shelf.ts";
 import { reflectanceFor, spectrumToLinear, type Linear } from "./spectrum.ts";
 
 export const MAX_DABS = 8;
@@ -14,23 +13,25 @@ export const MAX_PAINTS_PER_RECIPE = 3;
 /** Three-paint recipes are limited to the most promising paints to stay fast on a phone. */
 const TRIPLE_POOL = 20;
 
-export type Paintlike = { id: string; name: string; rgb: Rgb; kind?: PaintKind; strength?: number };
+export type Paintlike = { id: string; name: string; rgb: Rgb };
 
-/** What black and white acrylic really look like, whatever the camera made of them. */
-const STANDARD: Partial<Record<PaintKind, Rgb>> = { black: [48, 48, 48], white: [237, 237, 237] };
+/** Matte black acrylic. Cameras often read it as a much lighter gray. */
+const TRUE_BLACK: Rgb = [48, 48, 48];
 /** Black pigment overpowers far more than its darkness alone suggests. */
 const BLACK_STRENGTH = 1.5;
-/** Paints this potent can be dosed by less than a whole dab. */
-const POTENT_STRENGTH = 200;
+/** Potent paints can be dosed by less than a whole dab. */
 const TOUCHES = [0.25, 0.5];
 /** A score penalty, so part-dabs are only suggested when they clearly help. */
 export const TOUCH_PENALTY = 0.3;
 
-export function effectiveRgb(paint: Pick<Paintlike, "rgb" | "kind">): Rgb {
-  return STANDARD[paint.kind ?? "pigment"] ?? paint.rgb;
-}
+/** A paint is treated as black when its name says so, such as "Mars Black". */
+export const isBlack = (paint: Pick<Paintlike, "name">): boolean => /\bblack\b/i.test(paint.name);
 
-export const isPotent = (paint: Paintlike): boolean => paint.kind === "black" || (paint.strength ?? 100) >= POTENT_STRENGTH;
+/** The color to mix with: what was photographed, except that a black is never lighter than real black. */
+export function effectiveRgb(paint: Pick<Paintlike, "name" | "rgb">): Rgb {
+  const brightness = (rgb: Rgb): number => 0.2126 * toLinear(rgb[0]) + 0.7152 * toLinear(rgb[1]) + 0.0722 * toLinear(rgb[2]);
+  return isBlack(paint) && brightness(paint.rgb) > brightness(TRUE_BLACK) ? TRUE_BLACK : paint.rgb;
+}
 
 /** Every way to give each paint some dabs without the total passing `max`. */
 export function splits(potent: boolean[], max: number): number[][] {
@@ -59,7 +60,7 @@ export function formatDabs(dabs: number): string {
 export type Part = { id: string; name: string; dabs: number };
 export type Recipe = { parts: Part[]; rgb: Rgb; difference: number };
 
-export type Prepared = Omit<Paintlike, "strength"> & { absorption: Float64Array; strength: number; potent?: boolean };
+export type Prepared = Paintlike & { absorption: Float64Array; strength: number; potent?: boolean };
 
 const cache = new Map<string, { absorption: Float64Array; strength: number }>();
 
@@ -74,8 +75,7 @@ export function prepare(paint: Paintlike): Prepared {
     data = { absorption, strength: Math.sqrt(Math.max(luminance, 0.02)) };
     cache.set(key, data);
   }
-  const base = paint.kind === "black" ? BLACK_STRENGTH : data.strength;
-  return { ...paint, rgb, absorption: data.absorption, strength: base * ((paint.strength ?? 100) / 100) };
+  return { ...paint, rgb, absorption: data.absorption, strength: isBlack(paint) ? BLACK_STRENGTH : data.strength };
 }
 
 export function mixLinear(paints: Prepared[], dabs: number[]): Linear {
@@ -123,7 +123,7 @@ function bestRatio(paints: Prepared[], options: number[][], target: Lab): Candid
 /** The best recipes for a target color, at most one per set of paints, best first. */
 export function findRecipes(shelf: Paintlike[], target: Rgb, limit = 3): Recipe[] {
   const goal = linearToLab(target.map(toLinear) as Linear);
-  const paints = shelf.map((paint) => ({ ...prepare(paint), potent: isPotent(paint) }));
+  const paints = shelf.map((paint) => ({ ...prepare(paint), potent: isBlack(paint) }));
   const known = new Map<string, number[][]>();
   const optionsFor = (set: Prepared[]): number[][] => {
     const flags = set.map((paint) => !!paint.potent);
@@ -162,7 +162,7 @@ export function helpfulAddition(shelf: Paintlike[], target: Rgb, current: number
   let helpful: "white" | "black" | null = null;
   let closest = current - 3;
   for (const extra of extras) {
-    const [recipe] = findRecipes([...shelf, { id: `extra-${extra.name}`, name: extra.name, rgb: extra.rgb, kind: extra.name }], target, 1);
+    const [recipe] = findRecipes([...shelf, { id: `extra-${extra.name}`, name: extra.name, rgb: extra.rgb }], target, 1);
     if (recipe && recipe.difference < closest) {
       helpful = extra.name;
       closest = recipe.difference;

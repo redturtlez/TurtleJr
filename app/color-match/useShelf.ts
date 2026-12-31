@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { Paint, PaintInput, PaintPatch } from "@/lib/color-match/shelf";
-import { addPaintAction, removePaintAction, restorePaintsAction, updatePaintAction, type ShelfResult } from "./paintActions";
+import type { Paint, PaintInput } from "@/lib/color-match/shelf";
+import { addPaintAction, removePaintAction, renamePaintAction, restorePaintsAction, type ShelfResult } from "./paintActions";
 
 /** The signed-in user's shelf. `shelf` is null when the database could not provide it. */
 export function useShelf(initial: Paint[] | null) {
@@ -30,7 +30,7 @@ export function useShelf(initial: Paint[] | null) {
     shelf,
     saveError,
     add: async (paint: PaintInput) => !!(await apply(() => addPaintAction(paint))),
-    change: (id: string, patch: PaintPatch) => void apply(() => updatePaintAction(id, patch)),
+    rename: (id: string, name: string) => void apply(() => renamePaintAction(id, name)),
     remove: (id: string) => void apply(() => removePaintAction(id)),
     restore: (paints: Paint[]) => apply(() => restorePaintsAction(paints)),
   };

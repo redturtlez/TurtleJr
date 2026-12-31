@@ -3,19 +3,18 @@
 import { useState } from "react";
 import { toHex } from "@/lib/color-match/color";
 import { effectiveRgb } from "@/lib/color-match/mix";
-import { MAX_NAME_LENGTH, type Paint, type PaintPatch } from "@/lib/color-match/shelf";
-import { PaintFields } from "./PaintFields";
+import { MAX_NAME_LENGTH, type Paint } from "@/lib/color-match/shelf";
 import { ShelfBackup } from "./ShelfBackup";
 import styles from "./color-match.module.css";
 
 type Props = {
   shelf: Paint[] | null;
-  onChange: (id: string, patch: PaintPatch) => void;
+  onRename: (id: string, name: string) => void;
   onRemove: (id: string) => void;
   onRestore: (paints: Paint[]) => Promise<Paint[] | null>;
 };
 
-export function PaintShelf({ shelf, onChange, onRemove, onRestore }: Props) {
+export function PaintShelf({ shelf, onRename, onRemove, onRestore }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
 
   return (
@@ -35,11 +34,11 @@ export function PaintShelf({ shelf, onChange, onRemove, onRestore }: Props) {
                 aria-label={`Name of ${paint.name}`}
                 onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
                 onBlur={(event) => {
-                  if (event.target.value.trim()) { if (event.target.value.trim() !== paint.name) onChange(paint.id, { name: event.target.value.trim() }); }
+                  if (event.target.value.trim()) { if (event.target.value.trim() !== paint.name) onRename(paint.id, event.target.value.trim()); }
                   else event.target.value = paint.name;
                 }}
               />
-              <PaintFields name={paint.name} kind={paint.kind} strength={paint.strength} onKind={(kind) => onChange(paint.id, { kind })} onStrength={(strength) => onChange(paint.id, { strength })} />
+              <small>{toHex(effectiveRgb(paint))}</small>
             </div>
             {confirming === paint.id ? (
               <span className={styles.confirm}>

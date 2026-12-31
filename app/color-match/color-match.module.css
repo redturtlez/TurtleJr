@@ -13,7 +13,7 @@
 .page button, .picker { min-height: 40px; padding: 8px 14px; border: 1px solid rgb(var(--border)); border-radius: 8px; font-size: 13px; cursor: pointer; }
 .page button:hover:not(:disabled), .picker:hover { border-color: rgb(var(--accent)); background: rgb(var(--accent) / .09); }
 .page button:disabled { cursor: not-allowed; opacity: .5; }
-.page button:focus-visible, .page input:focus-visible, .page select:focus-visible, .picker:focus-within { outline: 2px solid rgb(var(--accent)); outline-offset: 3px; }
+.page button:focus-visible, .page input:focus-visible, .picker:focus-within { outline: 2px solid rgb(var(--accent)); outline-offset: 3px; }
 
 .pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .picker { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; }
@@ -36,18 +36,16 @@
 .marker b { position: absolute; left: calc(100% + 2px); bottom: 100%; padding: 0 4px; border-radius: 4px; background: #000c; color: #fff; font-size: 10px; line-height: 14px; }
 .markerFocused { border-color: rgb(var(--accent)); border-width: 2px; }
 
-.zoomBar, .tune > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-.zoomBar { margin-top: 10px; font-size: 13px; }
-.zoomBar span { min-width: 76px; text-align: center; font-variant-numeric: tabular-nums; }
-.tune { margin-top: 10px; text-align: center; font-size: 12px; color: rgb(var(--text) / .75); }
-.tune > div { margin-top: 6px; }
-.page .zoomBar button, .page .tune button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; padding: 6px 10px; }
-.zoomBar svg, .tune svg { width: 16px; height: 16px; }
+.zoomBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
+.page .zoomBar button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+.zoomBar svg { width: 16px; height: 16px; }
+.confirmBar { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.confirmBar[hidden] { display: none; }
+.confirmBar canvas, .confirmBar .swatch { flex: none; width: 56px; height: 56px; border: 1px solid rgb(var(--border)); border-radius: 10px; }
+.page .confirmBar button { flex: 1; min-width: 0; min-height: 56px; }
+.modes button svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+.modes button .dot { display: inline-block; width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px; }
 
-.reading { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; text-align: center; }
-.reading figure { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.reading canvas, .reading .swatch { width: 100%; max-width: 72px; height: auto; aspect-ratio: 1; border-radius: 10px; border: 1px solid rgb(var(--border)); }
-.reading figcaption { color: rgb(var(--text) / .65); font-size: 11px; overflow-wrap: anywhere; }
 .swatch { display: block; flex: none; background: repeating-linear-gradient(45deg, transparent 0 6px, rgb(var(--border) / .35) 6px 12px); }
 
 .saveRow { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 14px; }
@@ -106,6 +104,3 @@
   .modes button, .picker { padding: 8px 6px; font-size: 12px; }
 }
 .banner { max-width: 1100px; margin: 0 auto 16px; }
-.fields { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.saveRow .fields { grid-column: 1 / -1; margin-top: 0; }
-.page select { min-height: 36px; padding: 4px 8px; border: 1px solid rgb(var(--border)); border-radius: 8px; background: rgb(var(--background)); color: rgb(var(--text)); font-size: 16px; }

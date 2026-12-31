@@ -7,7 +7,7 @@
  */
 import { toLinear, type Rgb } from "./color.ts";
 import { deltaE, linearToLab } from "./difference.ts";
-import { combinations, findRecipes, isPotent, mixLinear, prepare, splits, TOUCH_PENALTY, toRgb, touches, type Paintlike, type Part, type Prepared, type Recipe } from "./mix.ts";
+import { combinations, findRecipes, isBlack, mixLinear, prepare, splits, TOUCH_PENALTY, toRgb, touches, type Paintlike, type Part, type Prepared, type Recipe } from "./mix.ts";
 import type { Linear } from "./spectrum.ts";
 
 export const MAX_ADDED_DABS = 8;
@@ -36,7 +36,7 @@ export function adviseMix(shelf: Paintlike[], mixed: Part[], target: Rgb, observ
   const batch: Prepared = { ...prepare({ id: "batch", name: "batch", rgb: observed }), strength: body / total };
 
   let best: { paints: Prepared[]; dabs: number[]; predicted: number; score: number; rgb: Rgb } | undefined;
-  const paints = shelf.map((paint) => ({ ...prepare(paint), potent: isPotent(paint) }));
+  const paints = shelf.map((paint) => ({ ...prepare(paint), potent: isBlack(paint) }));
   for (let count = 1; count <= Math.min(2, paints.length); count += 1) {
     for (const set of combinations(paints, count)) {
       for (const dabs of splits(set.map((paint) => paint.potent), MAX_ADDED_DABS)) {

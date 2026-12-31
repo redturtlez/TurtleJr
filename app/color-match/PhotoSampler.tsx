@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Camera, ImageUp, Minus, Plus } from "lucide-react";
+import { Camera, Check, ImageUp, Minus, Plus } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { correctForWhite, paintWarnings, samplePatch, toHex, whiteWarnings, type PatchSample, type Rgb } from "@/lib/color-match/color";
 import styles from "./color-match.module.css";
@@ -16,7 +16,8 @@ const DRAG_THRESHOLD = 8;
 const NO_CORRECTION: Rgb = [255, 255, 255];
 
 type Point = { x: number; y: number };
-type Pick = { point: Point; radius: number; sample: PatchSample };
+/** A tapped spot. It counts only once the user confirms it. */
+type Pick = { point: Point; radius: number; sample: PatchSample; confirmed: boolean };
 /** Zoom factor and the photo's offset, as a fraction of the visible box. */
 type View = { zoom: number; x: number; y: number };
 type Gesture = { start: Point; view: View; distance: number; moved: boolean };
@@ -59,21 +60,22 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [view, setView] = useState<View>(FULL_VIEW);
   const [mode, setMode] = useState(first);
-  const [focus, setFocus] = useState<number | null>(null);
   const [picks, setPicks] = useState<(Pick | null)[]>([]);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
   const slotName = (slot: number): string => (slot === 0 ? "White primer" : (labels[slot - 1] ?? "Color"));
+  const usableWhite = (sample: PatchSample): boolean => !whiteWarnings(sample).some((warning) => warning.blocking);
   const referenceFrom = (list: (Pick | null)[]): Rgb | null => {
     if (!needsWhite) return NO_CORRECTION;
-    const white = list[0]?.sample;
-    return white && !whiteWarnings(white).some((warning) => warning.blocking) ? white.rgb : null;
+    const white = list[0];
+    return white?.confirmed && usableWhite(white.sample) ? white.sample.rgb : null;
   };
   const readingsFrom = (list: (Pick | null)[]): (Reading | null)[] => {
     const reference = referenceFrom(list);
     return labels.map((_, index) => {
-      const sample = list[index + 1]?.sample;
+      const pick = list[index + 1];
+      const sample = pick?.confirmed ? pick.sample : null;
       return sample && reference ? { rgb: correctForWhite(sample.rgb, reference), raw: sample.rgb, white: reference } : null;
     });
   };
@@ -101,10 +103,9 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
       setSize({ width: canvas.width, height: canvas.height });
       setView(FULL_VIEW);
       setMode(first);
-      setFocus(null);
       setPicks([]);
       onReadings(labels.map(() => null));
-      setStatus(`Photo ready. Zoom in if needed, then tap the ${slotName(first).toLowerCase()}.`);
+      setStatus(`Photo ready. Zoom in if needed, tap the ${slotName(first).toLowerCase()}, then confirm.`);
     } catch {
       setStatus("");
       setError("Could not open that image. Try a JPEG or PNG.");
@@ -125,54 +126,39 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
     loupe.stroke();
   }
 
-  /** Reads the color at `point` into a slot and returns the updated picks. */
-  function pickAt(slot: number, point: Point, radius: number): (Pick | null)[] | null {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) return null;
-    const at = { x: clamp(point.x, 0, canvas.width - 1), y: clamp(point.y, 0, canvas.height - 1) };
-    const left = Math.max(0, Math.floor(at.x - radius));
-    const top = Math.max(0, Math.floor(at.y - radius));
-    const region = context.getImageData(left, top, Math.min(canvas.width - left, Math.ceil(radius) * 2 + 2), Math.min(canvas.height - top, Math.ceil(radius) * 2 + 2));
-    const sample = samplePatch(region.data, region.width, region.height, at.x - left, at.y - top, radius);
-    if (!sample) { setError("Nothing to read there. Tap inside the photo."); return null; }
-    setError("");
-    const next = Array.from({ length: labels.length + 1 }, (_, index) => (index === slot ? { point: at, radius, sample } : (picks[index] ?? null)));
-    setPicks(next);
-    setFocus(slot);
-    drawLoupe(at, radius);
-    onReadings(readingsFrom(next));
-    return next;
-  }
-
-  /** A tap at a position inside the box, as fractions of its size. */
+  /** Marks the spot at a position inside the box (fractions of its size) for the current step. */
   function tap(at: Point) {
     const canvas = canvasRef.current;
     const box = boxRef.current;
-    if (!canvas || !box) return;
-    const imagePerCss = canvas.width / (box.clientWidth * view.zoom);
-    const next = pickAt(mode, { x: ((at.x - view.x) / view.zoom) * canvas.width, y: ((at.y - view.y) / view.zoom) * canvas.height }, Math.max(2, Math.round(PICK_RADIUS_CSS * imagePerCss)));
-    if (!next) return;
-    if (mode === 0 && !referenceFrom(next)) { setStatus("That white cannot be used. Tap it again."); return; }
-    // Move on to the next color that has not been read yet.
-    const waiting = next.findIndex((pick, slot) => slot > mode && !pick);
-    if (waiting >= 0) setMode(waiting);
-    else if (mode === 0) setMode(1);
-    setStatus(waiting >= 0 ? `Now tap the ${slotName(waiting).toLowerCase()}. You can still fine-tune the last one.` : "Color read. Fine-tune it below if needed.");
+    const context = canvas?.getContext("2d");
+    if (!canvas || !box || !context) return;
+    const point = { x: clamp(((at.x - view.x) / view.zoom) * canvas.width, 0, canvas.width - 1), y: clamp(((at.y - view.y) / view.zoom) * canvas.height, 0, canvas.height - 1) };
+    const radius = Math.max(2, Math.round((PICK_RADIUS_CSS * canvas.width) / (box.clientWidth * view.zoom)));
+    const left = Math.max(0, Math.floor(point.x - radius));
+    const top = Math.max(0, Math.floor(point.y - radius));
+    const region = context.getImageData(left, top, Math.min(canvas.width - left, radius * 2 + 2), Math.min(canvas.height - top, radius * 2 + 2));
+    const sample = samplePatch(region.data, region.width, region.height, point.x - left, point.y - top, radius);
+    if (!sample) { setError("Nothing to read there. Tap inside the photo."); return; }
+    setError("");
+    const next = Array.from({ length: labels.length + 1 }, (_, slot) => (slot === mode ? { point, radius, sample, confirmed: false } : (picks[slot] ?? null)));
+    setPicks(next);
+    drawLoupe(point, radius);
+    // Re-picking a confirmed color withdraws it until it is confirmed again.
+    onReadings(readingsFrom(next));
+    setStatus(mode === 0 && !usableWhite(sample) ? "That white cannot be used. Tap another spot." : "Tap again to adjust, or confirm this color.");
   }
 
-  function nudge(dx: number, dy: number) {
-    const pick = focus === null ? null : picks[focus];
-    if (focus === null || !pick) return;
-    const step = Math.max(1, Math.round(pick.radius / 3));
-    pickAt(focus, { x: pick.point.x + dx * step, y: pick.point.y + dy * step }, pick.radius);
-  }
-
-  function resizeSpot(factor: number) {
-    const pick = focus === null ? null : picks[focus];
-    if (focus === null || !pick || !size) return;
-    const radius = factor > 1 ? Math.ceil(pick.radius * factor) : Math.floor(pick.radius * factor);
-    pickAt(focus, pick.point, clamp(radius, 1, Math.round(Math.max(size.width, size.height) / 20)));
+  function confirm() {
+    const next = picks.map((pick, slot) => (slot === mode && pick ? { ...pick, confirmed: true } : pick));
+    setPicks(next);
+    onReadings(readingsFrom(next));
+    // Move on to the next color that has not been confirmed.
+    const waiting = Array.from({ length: labels.length + 1 }, (_, slot) => slot).find((slot) => slot > mode && !next[slot]?.confirmed);
+    if (waiting === undefined) { setStatus("Color confirmed."); return; }
+    setMode(waiting);
+    const pick = next[waiting];
+    if (pick) drawLoupe(pick.point, pick.radius);
+    setStatus(`Now tap the ${slotName(waiting).toLowerCase()}, then confirm.`);
   }
 
   /** Zoom buttons centre on the spot being re-picked if it is in view, otherwise on the middle of the view. */
@@ -190,10 +176,8 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
   function chooseSlot(slot: number) {
     setMode(slot);
     const pick = picks[slot];
-    if (pick) {
-      setFocus(slot);
-      drawLoupe(pick.point, pick.radius);
-    }
+    if (pick) drawLoupe(pick.point, pick.radius);
+    setStatus(`Tap the ${slotName(slot).toLowerCase()}, then confirm.`);
   }
 
   const fraction = (event: PointerEvent): Point => {
@@ -241,9 +225,9 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
   }
 
   function handleKey(event: KeyboardEvent<HTMLDivElement>) {
-    const moves: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const moves: Record<string, [number, number]> = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] };
     const move = moves[event.key];
-    if (move) nudge(...move);
+    if (move) setView((current) => zoomView(current, current.zoom, { x: 0.5, y: 0.5 }, { x: 0.5 + move[0], y: 0.5 + move[1] }));
     else if (event.key === "Enter" || event.key === " ") tap({ x: 0.5, y: 0.5 });
     else if (event.key === "+" || event.key === "=") zoomBy(1.6);
     else if (event.key === "-") zoomBy(1 / 1.6);
@@ -252,15 +236,11 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
   }
 
   const reference = referenceFrom(picks);
-  const readings = readingsFrom(picks);
   const slots = [...(needsWhite ? [0] : []), ...labels.map((_, index) => index + 1)];
-  const focused = focus === null ? null : (picks[focus] ?? null);
-  const issues = slots.flatMap((slot) => {
-    const sample = picks[slot]?.sample;
-    if (!sample) return [];
-    const found = slot === 0 ? whiteWarnings(sample) : paintWarnings(sample);
-    return found.map((warning) => (slots.length > 1 ? `${slotName(slot)}: ${warning.message}` : warning.message));
-  });
+  const current = picks[mode] ?? null;
+  /** The color a pick will give: the white as photographed, or any other color corrected by it. */
+  const colorOf = (slot: number, pick: Pick): string => toHex(slot === 0 || !reference ? pick.sample.rgb : correctForWhite(pick.sample.rgb, reference));
+  const issues = current ? (mode === 0 ? whiteWarnings(current.sample) : paintWarnings(current.sample)).map((warning) => warning.message) : [];
 
   return (
     <>
@@ -275,9 +255,15 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
       <div hidden={!size}>
         {slots.length > 1 && (
           <div className={styles.modes} role="group" aria-label="What the next tap reads">
-            {slots.map((slot, index) => (
-              <button key={slot} type="button" aria-pressed={mode === slot} disabled={slot > 0 && !reference} onClick={() => chooseSlot(slot)}>{index + 1}. {slotName(slot)}</button>
-            ))}
+            {slots.map((slot, index) => {
+              const pick = picks[slot];
+              return (
+                <button key={slot} type="button" aria-pressed={mode === slot} disabled={slot > 0 && !reference} onClick={() => chooseSlot(slot)}>
+                  {pick?.confirmed && <><span className={styles.dot} style={{ background: colorOf(slot, pick) }} aria-hidden="true" /><Check aria-label="confirmed" /></>}
+                  {index + 1}. {slotName(slot)}
+                </button>
+              );
+            })}
           </div>
         )}
         <div
@@ -286,7 +272,7 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
           style={size ? { aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, ${(65 * size.width) / size.height}dvh)`, touchAction: view.zoom > 1 ? "none" : "pan-y" } : undefined}
           tabIndex={0}
           role="application"
-          aria-label={`Your image. Tap to read the ${slotName(mode).toLowerCase()}. Pinch or press plus and minus to zoom, drag to move, arrow keys to fine-tune.`}
+          aria-label={`Your image. Tap to read the ${slotName(mode).toLowerCase()}. Pinch or press plus and minus to zoom, drag or use arrow keys to move.`}
           onPointerDown={handleDown}
           onPointerMove={handleMove}
           onPointerUp={handleUp}
@@ -296,10 +282,10 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
           <canvas ref={canvasRef} style={{ transform: `translate(${view.x * 100}%, ${view.y * 100}%) scale(${view.zoom})` }} />
           {size && slots.map((slot, index) => {
             const pick = picks[slot];
-            return pick && (
+            return pick && (pick.confirmed || slot === mode) && (
               <span
                 key={slot}
-                className={`${styles.marker} ${focus === slot ? styles.markerFocused : ""}`}
+                className={`${styles.marker} ${mode === slot ? styles.markerFocused : ""}`}
                 style={{ left: `${((pick.point.x / size.width) * view.zoom + view.x) * 100}%`, top: `${((pick.point.y / size.height) * view.zoom + view.y) * 100}%`, width: `${((pick.radius * 2) / size.width) * view.zoom * 100}%` }}
                 aria-hidden="true"
               >
@@ -311,32 +297,16 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
 
         <div className={styles.zoomBar}>
           <button type="button" aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => zoomBy(1 / 1.6)}><Minus aria-hidden="true" /></button>
-          <span>Zoom {view.zoom.toFixed(1)}×</span>
           <button type="button" aria-label="Zoom in" disabled={view.zoom >= MAX_ZOOM} onClick={() => zoomBy(1.6)}><Plus aria-hidden="true" /></button>
           <button type="button" disabled={view.zoom <= 1} onClick={() => setView(FULL_VIEW)}>Whole photo</button>
         </div>
 
-        {focused && focus !== null && (
-          <div className={styles.tune} role="group" aria-label={`Fine-tune ${slotName(focus)}`}>
-            <span>Fine-tune: {slotName(focus)}</span>
-            <div>
-              <button type="button" aria-label="Move left" onClick={() => nudge(-1, 0)}><ArrowLeft aria-hidden="true" /></button>
-              <button type="button" aria-label="Move up" onClick={() => nudge(0, -1)}><ArrowUp aria-hidden="true" /></button>
-              <button type="button" aria-label="Move down" onClick={() => nudge(0, 1)}><ArrowDown aria-hidden="true" /></button>
-              <button type="button" aria-label="Move right" onClick={() => nudge(1, 0)}><ArrowRight aria-hidden="true" /></button>
-              <button type="button" onClick={() => resizeSpot(0.7)}>Smaller spot</button>
-              <button type="button" onClick={() => resizeSpot(1.4)}>Bigger spot</button>
-            </div>
-          </div>
-        )}
-
-        <div className={styles.reading}>
-          <figure><canvas ref={loupeRef} width={LOUPE_SIZE} height={LOUPE_SIZE} /><figcaption>Tapped spot</figcaption></figure>
-          {needsWhite && <figure><span className={styles.swatch} style={reference ? { background: toHex(reference) } : undefined} /><figcaption>Your white</figcaption></figure>}
-          {labels.map((label, index) => {
-            const rgb = readings[index]?.rgb;
-            return <figure key={label}><span className={styles.swatch} style={rgb ? { background: toHex(rgb) } : undefined} /><figcaption>{rgb ? `${labels.length > 1 ? label : needsWhite ? "Corrected" : "On your primer"} ${toHex(rgb)}` : label}</figcaption></figure>;
-          })}
+        <div className={styles.confirmBar} hidden={!current}>
+          <canvas ref={loupeRef} width={LOUPE_SIZE} height={LOUPE_SIZE} aria-label="Magnified view of the tapped spot" />
+          <span className={styles.swatch} style={current ? { background: colorOf(mode, current) } : undefined} aria-hidden="true" />
+          <button type="button" className={styles.primary} disabled={!current || current.confirmed || (mode === 0 && !usableWhite(current.sample))} onClick={confirm}>
+            {current?.confirmed ? "Confirmed" : `Use this ${slotName(mode).toLowerCase()}`}
+          </button>
         </div>
 
         {issues.length > 0 && <ul className={styles.warnings}>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
