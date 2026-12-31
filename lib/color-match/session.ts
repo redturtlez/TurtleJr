@@ -9,7 +9,7 @@ const sessionSchema = z.object({
   target: z.tuple([channel, channel, channel]),
   /** Digital targets are not on the card, so they are not re-read from the check photo. */
   digital: z.boolean(),
-  mixed: z.array(z.object({ id: z.string(), name: z.string(), dabs: z.number().int().positive() })).min(1),
+  mixed: z.array(z.object({ id: z.string(), name: z.string(), dabs: z.number().positive().multipleOf(0.25) })).min(1),
 });
 
 export type CheckSession = z.infer<typeof sessionSchema>;

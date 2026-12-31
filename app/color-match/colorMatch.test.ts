@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { correctForWhite, paintWarnings, samplePatch, toHex, toLinear, toSrgb, whiteWarnings, type Rgb } from "../../lib/color-match/color.ts";
-import { addPaint, parseShelf, removePaint, renamePaint, type Paint } from "../../lib/color-match/shelf.ts";
+import { correctForWhite, fromHex, paintWarnings, samplePatch, toHex, toLinear, toSrgb, whiteWarnings, type Rgb } from "../../lib/color-match/color.ts";
+import { guessKind, paintPatchSchema, parseShelf, type Paint } from "../../lib/color-match/shelf.ts";
 import { deltaE } from "../../lib/color-match/difference.ts";
-import { closeness, findRecipes, helpfulAddition, MAX_DABS, predictMix, type Paintlike } from "../../lib/color-match/mix.ts";
+import { closeness, effectiveRgb, findRecipes, formatDabs, helpfulAddition, MAX_DABS, predictMix, type Paintlike } from "../../lib/color-match/mix.ts";
 import { reflectanceFor, spectrumToLinear } from "../../lib/color-match/spectrum.ts";
 import { addToMix, adviseMix, describeDifference } from "../../lib/color-match/correct.ts";
 import { parseSession } from "../../lib/color-match/session.ts";
@@ -64,16 +64,18 @@ test("unusable white references are blocked and glare is flagged", () => {
   assert.equal(paintWarnings(sample([90, 40, 120], 0.5, 10)).length, 2);
 });
 
-test("the shelf keeps valid paints and never treats damaged data as empty", () => {
-  const paint: Paint = { id: "a", name: "Ultramarine", rgb: [40, 50, 160], raw: [35, 45, 140], white: [220, 220, 215] };
-  const shelf = addPaint([], paint);
-  assert.deepEqual(parseShelf(JSON.stringify(shelf)), shelf);
+test("saved paints are validated, and damaged data is never treated as empty", () => {
+  const paint: Paint = { id: "a", name: "Ultramarine", rgb: [40, 50, 160], raw: [35, 45, 140], white: [220, 220, 215], kind: "pigment", strength: 100 };
+  assert.deepEqual(parseShelf(JSON.stringify([paint])), [paint]);
+  const older = { id: "a", name: "Ultramarine", rgb: paint.rgb, raw: paint.raw, white: paint.white };
+  assert.deepEqual(parseShelf(JSON.stringify([older])), [paint]);
   assert.deepEqual(parseShelf(null), []);
   assert.equal(parseShelf("not json"), null);
   assert.equal(parseShelf('[{"id":"a"}]'), null);
-  assert.equal(renamePaint(shelf, "a", "  Blue  ")[0]?.name, "Blue");
-  assert.equal(renamePaint(shelf, "a", "   ")[0]?.name, "Ultramarine");
-  assert.deepEqual(removePaint(shelf, "a"), []);
+  assert.deepEqual(paintPatchSchema.parse({ name: " Blue " }), { name: "Blue" });
+  assert.equal(paintPatchSchema.safeParse({ strength: 9000 }).success, false);
+  assert.deepEqual([guessKind("Mars Black"), guessKind("titanium white"), guessKind("Blackberry")], ["black", "white", "pigment"]);
+  assert.deepEqual(fromHex(toHex([1, 128, 255])), [1, 128, 255]);
 });
 
 test("color difference matches published CIEDE2000 values", () => {
@@ -170,7 +172,7 @@ test("additions accumulate and a damaged saved session is ignored", () => {
 });
 
 test("a backup restores by adding, never by overwriting", () => {
-  const paint: Paint = { id: "a", name: "Ultramarine", rgb: [40, 50, 160], raw: [35, 45, 140], white: [220, 220, 215] };
+  const paint: Paint = { id: "a", name: "Ultramarine", rgb: [40, 50, 160], raw: [35, 45, 140], white: [220, 220, 215], kind: "pigment", strength: 100 };
   const other: Paint = { ...paint, id: "b", name: "Crimson", rgb: [160, 30, 40] };
   assert.deepEqual(parseBackup(createBackup([paint, other])), [paint, other]);
 
@@ -183,4 +185,22 @@ test("a backup restores by adding, never by overwriting", () => {
   for (const bad of ["", "[]", "{}", '{"format":"turtlejr-color-match","version":2,"paints":[]}', '{"format":"turtlejr-color-match","version":1,"paints":[{"id":"x"}]}']) {
     assert.equal(parseBackup(bad), null, bad);
   }
+});
+
+test("black is treated as dark and potent however the camera saw it", () => {
+  const grayLooking: Paintlike = { id: "k", name: "Black", rgb: [110, 108, 105], kind: "black" };
+  assert.deepEqual(effectiveRgb(grayLooking), [48, 48, 48]);
+  assert.deepEqual(predictMix([grayLooking], [1]), [48, 48, 48]);
+
+  const [r] = predictMix([grayLooking, white], [1, 1]);
+  assert.ok(r < 110, `equal black and white should be a deep gray, got ${r}`);
+
+  const [pale] = findRecipes([grayLooking, white], predictMix([grayLooking, white], [0.25, 7]));
+  assert.ok(pale && pale.difference < 2, `difference ${pale?.difference}`);
+  assert.deepEqual(pale.parts.find((item) => item.id === "k")?.dabs, 0.25);
+
+  const stronger = predictMix([{ ...blue, strength: 400 }, white], [1, 4]);
+  assert.ok(stronger[0] < predictMix([blue, white], [1, 4])[0], "a stronger paint shows more");
+
+  assert.deepEqual([0.25, 0.5, 1, 1.25, 2.5, 8].map(formatDabs), ["a touch (¼ dab)", "½ dab", "1 dab", "1¼ dabs", "2½ dabs", "8 dabs"]);
 });

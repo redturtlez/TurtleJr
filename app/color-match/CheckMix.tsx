@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toHex, type Rgb } from "@/lib/color-match/color";
 import { addToMix, adviseMix, describeDifference } from "@/lib/color-match/correct";
-import { closeness, type Part } from "@/lib/color-match/mix";
+import { closeness, effectiveRgb, formatDabs, type Part } from "@/lib/color-match/mix";
 import type { CheckSession } from "@/lib/color-match/session";
 import type { Paint } from "@/lib/color-match/shelf";
 import { PhotoSampler, type Reading } from "./PhotoSampler";
@@ -19,8 +19,8 @@ function Parts({ parts, shelf, verb = "" }: { parts: Part[]; shelf: Paint[]; ver
         const paint = shelf.find((item) => item.id === part.id);
         return (
           <li key={part.id}>
-            <span className={styles.dot} style={paint ? { background: toHex(paint.rgb) } : undefined} aria-hidden="true" />
-            <strong>{verb}{part.dabs} {part.dabs === 1 ? "dab" : "dabs"}</strong> {paint?.name ?? part.name}
+            <span className={styles.dot} style={paint ? { background: toHex(effectiveRgb(paint)) } : undefined} aria-hidden="true" />
+            <strong>{verb}{formatDabs(part.dabs)}</strong> {paint?.name ?? part.name}
           </li>
         );
       })}

@@ -1,18 +1,37 @@
 "use client";
 
-import { parseShelf, SHELF_KEY, type Paint } from "@/lib/color-match/shelf";
-import { useStored } from "./useStored";
+import { useState } from "react";
+import type { Paint, PaintInput, PaintPatch } from "@/lib/color-match/shelf";
+import { addPaintAction, removePaintAction, restorePaintsAction, updatePaintAction, type ShelfResult } from "./paintActions";
 
-/**
- * The paint shelf saved in this browser. `shelf` is undefined until the page has
- * loaded, and null when saved data exists but cannot be read.
- */
-export function useShelf() {
-  const { value, saveError, update } = useStored(SHELF_KEY, parseShelf);
-  // Unreadable saved data is left alone rather than overwritten.
-  const change = (edit: (current: Paint[]) => Paint[]): boolean => value !== null && update((current) => {
-    if (!current) throw new Error("Saved shelf cannot be read");
-    return edit(current);
-  });
-  return { shelf: value, saveError, update: change };
+/** The signed-in user's shelf. `shelf` is null when the database could not provide it. */
+export function useShelf(initial: Paint[] | null) {
+  const [shelf, setShelf] = useState(initial);
+  const [saveError, setSaveError] = useState("");
+
+  /** Resolves to the new shelf, or null when the change was not saved. */
+  async function apply(action: () => Promise<ShelfResult>): Promise<Paint[] | null> {
+    let result: ShelfResult;
+    try {
+      result = await action();
+    } catch {
+      result = { ok: false, message: "Could not reach the server. Check your connection and try again." };
+    }
+    if (!result.ok) {
+      setSaveError(result.message);
+      return null;
+    }
+    setSaveError("");
+    setShelf(result.shelf);
+    return result.shelf;
+  }
+
+  return {
+    shelf,
+    saveError,
+    add: async (paint: PaintInput) => !!(await apply(() => addPaintAction(paint))),
+    change: (id: string, patch: PaintPatch) => void apply(() => updatePaintAction(id, patch)),
+    remove: (id: string) => void apply(() => removePaintAction(id)),
+    restore: (paints: Paint[]) => apply(() => restorePaintsAction(paints)),
+  };
 }

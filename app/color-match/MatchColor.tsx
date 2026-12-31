@@ -12,11 +12,11 @@ import styles from "./color-match.module.css";
 
 type Source = "photo" | "digital";
 
-export function MatchColor({ shelf, onAddPaints }: { shelf: Paint[] | null | undefined; onAddPaints: () => void }) {
+export function MatchColor({ userId, shelf, onAddPaints }: { userId: string; shelf: Paint[] | null; onAddPaints: () => void }) {
   const [source, setSource] = useState<Source>("photo");
   const [target, setTarget] = useState<Reading | null>(null);
 
-  const { value: session, saveError, update } = useStored(SESSION_KEY, parseSession);
+  const { value: session, saveError, update } = useStored(`${SESSION_KEY}.${userId}`, parseSession);
 
   function changeSource(next: Source) {
     setSource(next);

@@ -39,6 +39,11 @@ export function toHex(rgb: Rgb): string {
   return `#${rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 }
 
+export function fromHex(hex: string): Rgb {
+  const channel = (start: number): number => Number.parseInt(hex.slice(start, start + 2), 16) || 0;
+  return [channel(1), channel(3), channel(5)];
+}
+
 /**
  * Averages the circle around (x, y) in RGBA pixel data. The darkest and brightest
  * tenths are dropped so specks, print dots and small highlights do not skew it.

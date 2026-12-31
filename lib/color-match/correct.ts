@@ -7,7 +7,7 @@
  */
 import { toLinear, type Rgb } from "./color.ts";
 import { deltaE, linearToLab } from "./difference.ts";
-import { combinations, findRecipes, mixLinear, prepare, toRgb, type Paintlike, type Part, type Prepared, type Recipe } from "./mix.ts";
+import { combinations, findRecipes, isPotent, mixLinear, prepare, splits, TOUCH_PENALTY, toRgb, touches, type Paintlike, type Part, type Prepared, type Recipe } from "./mix.ts";
 import type { Linear } from "./spectrum.ts";
 
 export const MAX_ADDED_DABS = 8;
@@ -21,15 +21,6 @@ export type Advice = { difference: number } & (
 );
 
 const lab = (rgb: Rgb) => linearToLab(rgb.map(toLinear) as Linear);
-
-function amounts(count: number): number[][] {
-  if (count === 1) return Array.from({ length: MAX_ADDED_DABS }, (_, index) => [index + 1]);
-  const results: number[][] = [];
-  for (let first = 1; first < MAX_ADDED_DABS; first += 1) {
-    for (let second = 1; first + second <= MAX_ADDED_DABS; second += 1) results.push([first, second]);
-  }
-  return results;
-}
 
 /** `mixed` is what went into the batch; `observed` is how its test dab photographed. */
 export function adviseMix(shelf: Paintlike[], mixed: Part[], target: Rgb, observed: Rgb): Advice {
@@ -45,15 +36,14 @@ export function adviseMix(shelf: Paintlike[], mixed: Part[], target: Rgb, observ
   const batch: Prepared = { ...prepare({ id: "batch", name: "batch", rgb: observed }), strength: body / total };
 
   let best: { paints: Prepared[]; dabs: number[]; predicted: number; score: number; rgb: Rgb } | undefined;
-  const paints = shelf.map(prepare);
+  const paints = shelf.map((paint) => ({ ...prepare(paint), potent: isPotent(paint) }));
   for (let count = 1; count <= Math.min(2, paints.length); count += 1) {
-    const options = amounts(count);
     for (const set of combinations(paints, count)) {
-      for (const dabs of options) {
+      for (const dabs of splits(set.map((paint) => paint.potent), MAX_ADDED_DABS)) {
         const linear = mixLinear([batch, ...set], [total, ...dabs]);
         const predicted = deltaE(linearToLab(linear), goal);
         // Prefer adding one paint, and as little of it as will do the job.
-        const score = predicted + 0.6 * (count - 1) + 0.15 * dabs.reduce((sum, value) => sum + value, 0);
+        const score = predicted + 0.6 * (count - 1) + 0.15 * dabs.reduce((sum, value) => sum + value, 0) + TOUCH_PENALTY * touches(dabs);
         if (!best || score < best.score) best = { paints: set, dabs, predicted, score, rgb: toRgb(linear) };
       }
     }

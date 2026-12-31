@@ -812,3 +812,25 @@ model LifeCreativeSession {
   @@index([userId, localDate])
   @@index([projectId, localDate])
 }
+
+enum PaintKind {
+  PIGMENT
+  BLACK
+  WHITE
+}
+
+/// A paint on a user's Color Match shelf. Colors are "#rrggbb".
+model PaintSwatch {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  kind       PaintKind @default(PIGMENT)
+  strength   Int       @default(100)
+  color      String
+  rawColor   String
+  whiteColor String
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+}

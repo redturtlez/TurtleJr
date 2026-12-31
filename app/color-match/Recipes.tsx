@@ -2,11 +2,16 @@
 
 import { useMemo } from "react";
 import { toHex, type Rgb } from "@/lib/color-match/color";
-import { closeness, findRecipes, helpfulAddition, type Part } from "@/lib/color-match/mix";
+import { closeness, effectiveRgb, findRecipes, formatDabs, helpfulAddition, type Part } from "@/lib/color-match/mix";
 import type { Paint } from "@/lib/color-match/shelf";
 import styles from "./color-match.module.css";
 
-type Props = { shelf: Paint[] | null | undefined; target: Rgb | null; onAddPaints: () => void; onMixed: (parts: Part[]) => void };
+type Props = { shelf: Paint[] | null; target: Rgb | null; onAddPaints: () => void; onMixed: (parts: Part[]) => void };
+
+function dotColor(shelf: Paint[], id: string, fallback: Rgb): string {
+  const paint = shelf.find((item) => item.id === id);
+  return toHex(paint ? effectiveRgb(paint) : fallback);
+}
 
 export function Recipes({ shelf, target, onAddPaints, onMixed }: Props) {
   const recipes = useMemo(() => (shelf?.length && target ? findRecipes(shelf, target) : []), [shelf, target]);
@@ -16,7 +21,7 @@ export function Recipes({ shelf, target, onAddPaints, onMixed }: Props) {
   return (
     <section id="recipes" className={`${styles.panel} ${styles.anchor}`} aria-labelledby="recipes-heading" aria-live="polite">
       <h2 id="recipes-heading">Recipes</h2>
-      {shelf === null && <p className={styles.error}>Your saved shelf could not be read, so recipes are unavailable.</p>}
+      {shelf === null && <p className={styles.error}>Your shelf is unavailable, so there are no recipes yet.</p>}
       {shelf?.length === 0 && (
         <>
           <p className={styles.note}>Add the paints you own first.</p>
@@ -39,8 +44,8 @@ export function Recipes({ shelf, target, onAddPaints, onMixed }: Props) {
                 <ul>
                   {recipe.parts.map((part) => (
                     <li key={part.id}>
-                      <span className={styles.dot} style={{ background: toHex(shelf.find((paint) => paint.id === part.id)?.rgb ?? recipe.rgb) }} aria-hidden="true" />
-                      <strong>{part.dabs} {part.dabs === 1 ? "dab" : "dabs"}</strong> {part.name}
+                      <span className={styles.dot} style={{ background: dotColor(shelf, part.id, recipe.rgb) }} aria-hidden="true" />
+                      <strong>{formatDabs(part.dabs)}</strong> {part.name}
                     </li>
                   ))}
                 </ul>
@@ -48,7 +53,7 @@ export function Recipes({ shelf, target, onAddPaints, onMixed }: Props) {
               </li>
             ))}
           </ol>
-          <p className={styles.note}>Predictions are estimates, since paint strength varies. Mix a small test dab, let it dry and compare. Use equal-sized dabs.</p>
+          <p className={styles.note}>Predictions are estimates, since paint strength varies. Mix a small test dab, let it dry and compare. Use equal-sized dabs. A touch is what you can lift on a toothpick tip, about a quarter of a dab.</p>
         </>
       )}
     </section>

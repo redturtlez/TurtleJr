@@ -2,11 +2,11 @@
 
 import { Download, Upload } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
-import { createBackup, MAX_BACKUP_BYTES, mergeBackup, parseBackup } from "@/lib/color-match/backup";
+import { createBackup, MAX_BACKUP_BYTES, parseBackup } from "@/lib/color-match/backup";
 import type { Paint } from "@/lib/color-match/shelf";
 import styles from "./color-match.module.css";
 
-type Props = { shelf: Paint[]; onRestore: (next: Paint[]) => boolean };
+type Props = { shelf: Paint[]; onRestore: (paints: Paint[]) => Promise<Paint[] | null> };
 
 export function ShelfBackup({ shelf, onRestore }: Props) {
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
@@ -30,10 +30,10 @@ export function ShelfBackup({ shelf, onRestore }: Props) {
     if (file.size > MAX_BACKUP_BYTES) return fail("That file is too large to be a paint backup.");
     const paints = parseBackup(await file.text().catch(() => ""));
     if (!paints) return fail("That is not a readable Color Match backup.");
-    const merged = mergeBackup(shelf, paints);
-    if (!merged) return fail("Restoring would put more than 100 paints on the shelf. Remove some first.");
-    if (merged.added && !onRestore(merged.shelf)) return fail("The restored paints could not be saved.");
-    setMessage({ text: merged.added ? `Restored ${merged.added} ${merged.added === 1 ? "paint" : "paints"}.` : "Those paints are already on your shelf.", failed: false });
+    const next = await onRestore(paints);
+    if (!next) return fail("The paints could not be restored.");
+    const added = next.length - shelf.length;
+    setMessage({ text: added > 0 ? `Restored ${added} ${added === 1 ? "paint" : "paints"}.` : "Those paints are already on your shelf.", failed: false });
   }
 
   return (

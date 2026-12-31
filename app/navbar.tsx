@@ -15,7 +15,6 @@ const primaryLinks = [
   { href: "/about", label: "About" },
   { href: "/projects", label: "Projects" },
   { href: "/card-creator", label: "Card Studio" },
-  { href: "/color-match", label: "Color Match" },
   { href: "/proteincost", label: "Protein Cost" },
 ] as const;
 
@@ -23,6 +22,7 @@ const appLinks = [
   { href: "/todo", label: "To Do" },
   { href: "/health", label: "Life" },
   { href: "/budget", label: "Finance" },
+  { href: "/color-match", label: "Color Match" },
 ] as const;
 
 export default function Navbar(): JSX.Element {

@@ -2,30 +2,31 @@
 
 import { useState } from "react";
 import { toHex } from "@/lib/color-match/color";
-import { MAX_NAME_LENGTH, type Paint } from "@/lib/color-match/shelf";
+import { effectiveRgb } from "@/lib/color-match/mix";
+import { MAX_NAME_LENGTH, type Paint, type PaintPatch } from "@/lib/color-match/shelf";
+import { PaintFields } from "./PaintFields";
 import { ShelfBackup } from "./ShelfBackup";
 import styles from "./color-match.module.css";
 
 type Props = {
-  shelf: Paint[] | null | undefined;
-  onRename: (id: string, name: string) => void;
+  shelf: Paint[] | null;
+  onChange: (id: string, patch: PaintPatch) => void;
   onRemove: (id: string) => void;
-  onRestore: (next: Paint[]) => boolean;
+  onRestore: (paints: Paint[]) => Promise<Paint[] | null>;
 };
 
-export function PaintShelf({ shelf, onRename, onRemove, onRestore }: Props) {
+export function PaintShelf({ shelf, onChange, onRemove, onRestore }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
 
   return (
     <section className={styles.panel} aria-labelledby="shelf-heading">
       <h2 id="shelf-heading">Your paint shelf{shelf?.length ? ` (${shelf.length})` : ""}</h2>
-      {shelf === undefined && <p className={styles.note}>Loading…</p>}
-      {shelf === null && <p className={styles.error} role="alert">Your saved shelf could not be read. It has been left untouched, and saving is turned off.</p>}
+      {shelf === null && <p className={styles.error} role="alert">Your shelf is unavailable right now, so saving is turned off.</p>}
       {shelf?.length === 0 && <p className={styles.note}>No paints yet. Add your first one from a photo.</p>}
       <ul className={styles.shelf}>
         {shelf?.map((paint) => (
           <li key={paint.id}>
-            <span className={styles.swatch} style={{ background: toHex(paint.rgb) }} aria-hidden="true" />
+            <span className={styles.swatch} style={{ background: toHex(effectiveRgb(paint)) }} aria-hidden="true" />
             <div>
               <input
                 key={paint.name}
@@ -34,11 +35,11 @@ export function PaintShelf({ shelf, onRename, onRemove, onRestore }: Props) {
                 aria-label={`Name of ${paint.name}`}
                 onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
                 onBlur={(event) => {
-                  if (event.target.value.trim()) onRename(paint.id, event.target.value);
+                  if (event.target.value.trim()) { if (event.target.value.trim() !== paint.name) onChange(paint.id, { name: event.target.value.trim() }); }
                   else event.target.value = paint.name;
                 }}
               />
-              <small>{toHex(paint.rgb)}</small>
+              <PaintFields name={paint.name} kind={paint.kind} strength={paint.strength} onKind={(kind) => onChange(paint.id, { kind })} onStrength={(strength) => onChange(paint.id, { strength })} />
             </div>
             {confirming === paint.id ? (
               <span className={styles.confirm}>
@@ -52,7 +53,7 @@ export function PaintShelf({ shelf, onRename, onRemove, onRestore }: Props) {
         ))}
       </ul>
       {shelf && <ShelfBackup shelf={shelf} onRestore={onRestore} />}
-      <p className={styles.note}>Paints are saved only in this browser, which can clear them. Back up after adding paints.</p>
+      <p className={styles.note}>Saved to your account, so it is the same on your phone and computer. Reload to see changes made on another device.</p>
     </section>
   );
 }

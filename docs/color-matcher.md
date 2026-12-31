@@ -1,6 +1,6 @@
 # Color Match
 
-Public, phone-first page at `/color-match` that helps mix acrylic paint to match a color from a photo. No accounts, database or uploads: photos stay on the device.
+Signed-in, phone-first page at `/color-match` that helps mix acrylic paint to match a color from a photo. Paint shelves are stored per user in Postgres (`PaintSwatch`); photos never leave the device.
 
 ## Decisions
 
@@ -8,7 +8,10 @@ Public, phone-first page at `/color-match` that helps mix acrylic paint to match
 - Paints are learned from photos of the owner's own swatches.
 - Every photo includes bare primer as the white reference.
 - Native camera via a file input, which also works over plain HTTP on a local network.
-- Data is kept in `localStorage` (`turtlejr.color-match.shelf.v1`).
+- Shelves are in the database. The old browser shelf is offered for import. The check in progress stays in the browser.
+- Migration `20261231120000_color_match_paints` adds one table with row level security on. Applied to the shared database on 2026-12-31; `prisma migrate status` reported it up to date.
+- Black and white paints use standard colors. Black is modelled as potent; strong paints can be dosed in quarter and half dabs.
+- Photo picking has pinch and button zoom, drag to move, arrow fine-tuning and an adjustable spot size.
 
 ## Steps
 
@@ -39,5 +42,5 @@ All planned steps are built. Next: test with a real phone and real paint, then t
 - Phone testing over the network needs `allowedDevOrigins` in `next.config.mjs` to match this computer's current IP.
 - White correction fixes lighting brightness and cast only approximately; phone processing still varies between shots.
 - Holographic or glossy areas cannot be matched reliably.
-- The browser can clear saved paints; the backup file is the only copy elsewhere.
+- Dark mixes and card colors can still photograph lighter than they look.
 - Not yet tried on a real phone with real paint.
