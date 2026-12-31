@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { toHex, type Rgb } from "@/lib/color-match/color";
-import { closeness, effectiveRgb, findRecipes, formatDabs, helpfulAddition, type Part } from "@/lib/color-match/mix";
+import { closeness, effectiveRgb, findRecipes, formatDabs, helpfulAddition, isBlack, type Part } from "@/lib/color-match/mix";
 import type { Paint } from "@/lib/color-match/shelf";
 import styles from "./color-match.module.css";
 
@@ -49,6 +49,7 @@ export function Recipes({ shelf, target, onAddPaints, onMixed }: Props) {
                     </li>
                   ))}
                 </ul>
+                {recipe.parts.some(isBlack) && <p className={styles.note}>Black is very strong. Add it last and a little at a time, starting with less than shown.</p>}
                 <button type="button" className={styles.mixed} onClick={() => onMixed(recipe.parts)}>I mixed this, check it</button>
               </li>
             ))}

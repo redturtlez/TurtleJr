@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toHex, type Rgb } from "@/lib/color-match/color";
 import { addToMix, adviseMix, describeDifference } from "@/lib/color-match/correct";
-import { closeness, effectiveRgb, formatDabs, type Part } from "@/lib/color-match/mix";
+import { closeness, effectiveRgb, formatDabs, isBlack, type Part } from "@/lib/color-match/mix";
 import type { CheckSession } from "@/lib/color-match/session";
 import type { Paint } from "@/lib/color-match/shelf";
 import { PhotoSampler, type Reading } from "./PhotoSampler";
@@ -94,6 +94,7 @@ export function CheckMix({ shelf, session, onChange }: Props) {
               <>
                 <p className={styles.verdict}>Add to your batch:</p>
                 <Parts parts={advice.additions} shelf={shelf} verb="+" />
+                {advice.additions.some(isBlack) && <p className={styles.warnings}>Black is very strong. Add it last and a little at a time, starting with less than shown.</p>}
                 <Compare left={target} right={advice.rgb} labels={["Target", "Expected after"]} />
                 <p className={styles.note}>Expected result: {closeness(advice.predicted).label.toLowerCase()}. Use dabs the same size as before.</p>
                 <button type="button" className={`${styles.mixed} ${styles.primary}`} onClick={() => next(addToMix(session.mixed, advice.additions))}>I added it, check again</button>

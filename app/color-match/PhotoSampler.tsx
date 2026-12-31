@@ -10,8 +10,8 @@ const MAX_EDGE = 3200;
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
 const MAX_ZOOM = 16;
 const LOUPE_SIZE = 96;
-/** Radius of a new pick on screen, so zooming in reads a smaller area of the photo. */
-const PICK_RADIUS_CSS = 7;
+/** The selection circle's radius on screen, so zooming in reads a smaller area of the photo. */
+const SPOT = { min: 2, max: 20, initial: 7 };
 const DRAG_THRESHOLD = 8;
 const NO_CORRECTION: Rgb = [255, 255, 255];
 
@@ -60,6 +60,7 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [view, setView] = useState<View>(FULL_VIEW);
   const [mode, setMode] = useState(first);
+  const [spot, setSpot] = useState(SPOT.initial);
   const [picks, setPicks] = useState<(Pick | null)[]>([]);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -126,14 +127,13 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
     loupe.stroke();
   }
 
-  /** Marks the spot at a position inside the box (fractions of its size) for the current step. */
-  function tap(at: Point) {
+  /** Reads the color in a circle at `point` (photo pixels) for the current step. */
+  function read(point: Point, spotCss: number) {
     const canvas = canvasRef.current;
     const box = boxRef.current;
     const context = canvas?.getContext("2d");
     if (!canvas || !box || !context) return;
-    const point = { x: clamp(((at.x - view.x) / view.zoom) * canvas.width, 0, canvas.width - 1), y: clamp(((at.y - view.y) / view.zoom) * canvas.height, 0, canvas.height - 1) };
-    const radius = Math.max(2, Math.round((PICK_RADIUS_CSS * canvas.width) / (box.clientWidth * view.zoom)));
+    const radius = Math.max(1, Math.round((spotCss * canvas.width) / (box.clientWidth * view.zoom)));
     const left = Math.max(0, Math.floor(point.x - radius));
     const top = Math.max(0, Math.floor(point.y - radius));
     const region = context.getImageData(left, top, Math.min(canvas.width - left, radius * 2 + 2), Math.min(canvas.height - top, radius * 2 + 2));
@@ -146,6 +146,20 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
     // Re-picking a confirmed color withdraws it until it is confirmed again.
     onReadings(readingsFrom(next));
     setStatus(mode === 0 && !usableWhite(sample) ? "That white cannot be used. Tap another spot." : "Tap again to adjust, or confirm this color.");
+  }
+
+  /** A tap at a position inside the box, as fractions of its size. */
+  function tap(at: Point) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    read({ x: clamp(((at.x - view.x) / view.zoom) * canvas.width, 0, canvas.width - 1), y: clamp(((at.y - view.y) / view.zoom) * canvas.height, 0, canvas.height - 1) }, spot);
+  }
+
+  /** Changing the circle size re-reads the spot already marked. */
+  function resize(next: number) {
+    setSpot(next);
+    const pick = picks[mode];
+    if (pick) read(pick.point, next);
   }
 
   function confirm() {
@@ -300,6 +314,11 @@ export function PhotoSampler({ needsWhite, labels, onReadings }: Props) {
           <button type="button" aria-label="Zoom in" disabled={view.zoom >= MAX_ZOOM} onClick={() => zoomBy(1.6)}><Plus aria-hidden="true" /></button>
           <button type="button" disabled={view.zoom <= 1} onClick={() => setView(FULL_VIEW)}>Whole photo</button>
         </div>
+
+        <label className={styles.spot}>
+          Circle size
+          <input type="range" min={SPOT.min} max={SPOT.max} value={spot} onChange={(event) => resize(Number(event.target.value))} />
+        </label>
 
         <div className={styles.confirmBar} hidden={!current}>
           <canvas ref={loupeRef} width={LOUPE_SIZE} height={LOUPE_SIZE} aria-label="Magnified view of the tapped spot" />

@@ -43,7 +43,7 @@ export function adviseMix(shelf: Paintlike[], mixed: Part[], target: Rgb, observ
         const linear = mixLinear([batch, ...set], [total, ...dabs]);
         const predicted = deltaE(linearToLab(linear), goal);
         // Prefer adding one paint, and as little of it as will do the job.
-        const score = predicted + 0.6 * (count - 1) + 0.15 * dabs.reduce((sum, value) => sum + value, 0) + TOUCH_PENALTY * touches(dabs);
+        const score = predicted + 0.6 * (count - 1) + 0.15 * dabs.reduce((sum, value) => sum + value, 0) + TOUCH_PENALTY * touches(dabs) + (set.some((paint) => paint.potent) ? 1 : 0);
         if (!best || score < best.score) best = { paints: set, dabs, predicted, score, rgb: toRgb(linear) };
       }
     }

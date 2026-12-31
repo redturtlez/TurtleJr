@@ -37,7 +37,7 @@ export function MatchColor({ userId, shelf, onAddPaints }: { userId: string; she
           <button type="button" aria-pressed={source === "photo"} onClick={() => changeSource("photo")}>Photo of the card</button>
           <button type="button" aria-pressed={source === "digital"} onClick={() => changeSource("digital")}>Scan or digital image</button>
         </div>
-        <p className={styles.hint}>{source === "photo" ? "Include some bare white primer (on the card or a scrap beside it). Tap the primer, then the color." : "Choose the image and tap the color you want."}</p>
+        <p className={styles.hint}>{source === "photo" ? "Include some bare white primer (on the card or a scrap beside it). Tap the primer right next to the color, so both are in the same light, then tap the color." : "Choose the image and tap the color you want."}</p>
         <PhotoSampler key={source} needsWhite={source === "photo"} labels={["Color to match"]} onReadings={([next]) => setTarget(next ?? null)} />
         {target && <button type="button" className={styles.jump} onClick={() => jumpTo("recipes")}>See recipes ↓</button>}
       </section>

@@ -31,7 +31,7 @@ export function AddPaint({ canSave, onSave }: { canSave: boolean; onSave: (paint
         <li>Paint a matte dab of each color on a scrap primed with your white, and let it dry.</li>
         <li>Photograph the dabs with some bare primer showing, in even light and without flash.</li>
         <li>Tap the bare primer and confirm it, then tap a dab and confirm.</li>
-        <li>Put &quot;black&quot; in the name of a black paint, so it is mixed as one.</li>
+        <li>Put &quot;black&quot; or &quot;white&quot; in the name of those paints. They then use a true black or white, whatever your lighting did.</li>
       </ol>
       <PhotoSampler needsWhite labels={["Paint dab"]} onReadings={([next]) => { setReading(next ?? null); setSaved(""); }} />
       {reading && (

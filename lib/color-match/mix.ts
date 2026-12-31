@@ -16,21 +16,27 @@ const TRIPLE_POOL = 20;
 export type Paintlike = { id: string; name: string; rgb: Rgb };
 
 /** Matte black acrylic. Cameras often read it as a much lighter gray. */
-const TRUE_BLACK: Rgb = [48, 48, 48];
-/** Black pigment overpowers far more than its darkness alone suggests. */
-const BLACK_STRENGTH = 1.5;
-/** Potent paints can be dosed by less than a whole dab. */
-const TOUCHES = [0.25, 0.5];
+const TRUE_BLACK: Rgb = [30, 30, 30];
+/** Titanium white on primer. Lighting often reads it darker or tinted. */
+const TRUE_WHITE: Rgb = [237, 237, 237];
+/** Black pigment overwhelms a mix: several times stronger than white, and far more than other dark paints. */
+const BLACK_STRENGTH = 5;
+/** Black can be dosed by less than a whole dab. */
+const TOUCHES = [0.125, 0.25, 0.5];
+/** A score penalty, so black is only suggested when it clearly helps. It cannot be taken back out. */
+const BLACK_PENALTY = 1;
 /** A score penalty, so part-dabs are only suggested when they clearly help. */
 export const TOUCH_PENALTY = 0.3;
 
 /** A paint is treated as black when its name says so, such as "Mars Black". */
 export const isBlack = (paint: Pick<Paintlike, "name">): boolean => /\bblack\b/i.test(paint.name);
 
-/** The color to mix with: what was photographed, except that a black is never lighter than real black. */
+export const isWhite = (paint: Pick<Paintlike, "name">): boolean => !isBlack(paint) && /\bwhite\b/i.test(paint.name);
+
+/** The color to mix with. Paints named black or white use a standard color, whatever the photo showed. */
 export function effectiveRgb(paint: Pick<Paintlike, "name" | "rgb">): Rgb {
-  const brightness = (rgb: Rgb): number => 0.2126 * toLinear(rgb[0]) + 0.7152 * toLinear(rgb[1]) + 0.0722 * toLinear(rgb[2]);
-  return isBlack(paint) && brightness(paint.rgb) > brightness(TRUE_BLACK) ? TRUE_BLACK : paint.rgb;
+  if (isBlack(paint)) return TRUE_BLACK;
+  return isWhite(paint) ? TRUE_WHITE : paint.rgb;
 }
 
 /** Every way to give each paint some dabs without the total passing `max`. */
@@ -52,9 +58,10 @@ export const touches = (dabs: number[]): number => dabs.filter((value) => !Numbe
 
 /** "a touch (¼ dab)", "1 dab", "2½ dabs". */
 export function formatDabs(dabs: number): string {
+  if (dabs === 0.125) return "a pinprick (⅛ dab)";
   if (dabs === 0.25) return "a touch (¼ dab)";
   const whole = Math.floor(dabs);
-  const part = ({ 0.25: "¼", 0.5: "½", 0.75: "¾" } as Record<number, string>)[dabs - whole] ?? "";
+  const part = ({ 0.125: "⅛", 0.25: "¼", 0.375: "⅜", 0.5: "½", 0.625: "⅝", 0.75: "¾", 0.875: "⅞" } as Record<number, string>)[dabs - whole] ?? "";
   return `${whole || ""}${part} ${dabs > 1 ? "dabs" : "dab"}`;
 }
 export type Part = { id: string; name: string; dabs: number };
@@ -114,7 +121,7 @@ function bestRatio(paints: Prepared[], options: number[][], target: Lab): Candid
     const linear = mixLinear(paints, dabs);
     const difference = deltaE(linearToLab(linear), target);
     // Prefer fewer paints and dabs when the colors are about equally close.
-    const score = difference + 0.6 * (paints.length - 1) + 0.04 * dabs.reduce((sum, value) => sum + value, 0) + TOUCH_PENALTY * touches(dabs);
+    const score = difference + 0.6 * (paints.length - 1) + 0.04 * dabs.reduce((sum, value) => sum + value, 0) + TOUCH_PENALTY * touches(dabs) + (paints.some((paint) => paint.potent) ? BLACK_PENALTY : 0);
     if (!best || score < best.score) best = { paints, dabs, difference, score, linear };
   }
   return best!;
@@ -156,8 +163,8 @@ export function findRecipes(shelf: Paintlike[], target: Rgb, limit = 3): Recipe[
 /** Whether owning plain white or black would bring a poor match noticeably closer. */
 export function helpfulAddition(shelf: Paintlike[], target: Rgb, current: number): "white" | "black" | null {
   const extras = [
-    { name: "white", rgb: [237, 237, 237] as Rgb },
-    { name: "black", rgb: [48, 48, 48] as Rgb },
+    { name: "white", rgb: TRUE_WHITE },
+    { name: "black", rgb: TRUE_BLACK },
   ] as const;
   let helpful: "white" | "black" | null = null;
   let closest = current - 3;

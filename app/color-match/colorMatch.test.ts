@@ -183,18 +183,19 @@ test("a backup restores by adding, never by overwriting", () => {
   }
 });
 
-test("a paint named black is dark and potent however the camera saw it", () => {
+test("paints named black or white ignore the lighting, and black is very potent", () => {
   const grayLooking: Paintlike = { id: "k", name: "Mars Black", rgb: [110, 108, 105] };
-  assert.deepEqual(effectiveRgb(grayLooking), [48, 48, 48]);
-  assert.deepEqual(effectiveRgb({ name: "Black", rgb: [30, 30, 30] }), [30, 30, 30]);
+  assert.deepEqual(effectiveRgb(grayLooking), [30, 30, 30]);
+  assert.deepEqual(effectiveRgb({ name: "Titanium White", rgb: [200, 180, 150] }), [237, 237, 237]);
+  assert.deepEqual(effectiveRgb({ name: "Ivory Black", rgb: [90, 90, 90] }), [30, 30, 30]);
   assert.deepEqual(effectiveRgb({ name: "Blackberry", rgb: [110, 40, 90] }), [110, 40, 90]);
 
-  const [r] = predictMix([grayLooking, white], [1, 1]);
-  assert.ok(r < 110, `equal black and white should be a deep gray, got ${r}`);
+  const [gray] = predictMix([grayLooking, white], [1, 7]);
+  assert.ok(gray < 80, `one black to seven white should already be dark, got ${gray}`);
 
-  const [pale] = findRecipes([grayLooking, white], predictMix([grayLooking, white], [0.25, 7]));
+  const [pale] = findRecipes([grayLooking, white], predictMix([grayLooking, white], [0.125, 7]));
   assert.ok(pale && pale.difference < 2, `difference ${pale?.difference}`);
-  assert.deepEqual(pale.parts.find((item) => item.id === "k")?.dabs, 0.25);
+  assert.deepEqual(pale.parts.find((item) => item.id === "k")?.dabs, 0.125);
 
-  assert.deepEqual([0.25, 0.5, 1, 1.25, 2.5, 8].map(formatDabs), ["a touch (¼ dab)", "½ dab", "1 dab", "1¼ dabs", "2½ dabs", "8 dabs"]);
+  assert.deepEqual([0.125, 0.25, 0.5, 1, 1.375, 2.5, 8].map(formatDabs), ["a pinprick (⅛ dab)", "a touch (¼ dab)", "½ dab", "1 dab", "1⅜ dabs", "2½ dabs", "8 dabs"]);
 });

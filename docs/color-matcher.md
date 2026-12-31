@@ -10,7 +10,7 @@ Signed-in, phone-first page at `/color-match` that helps mix acrylic paint to ma
 - Native camera via a file input, which also works over plain HTTP on a local network.
 - Shelves are in the database. The old browser shelf is offered for import. The check in progress stays in the browser.
 - Migration `20261231120000_color_match_paints` adds one table with row level security on. Applied to the shared database on 2026-12-31; `prisma migrate status` reported it up to date.
-- Every paint, including black and white, is added from a photo. A paint with "black" in its name is mixed as potent and never lighter than real black, and can be dosed in quarter and half dabs. The `kind` and `strength` columns are unused and keep their defaults.
+- Every paint, including black and white, is added from a photo. Paints with "black" or "white" in their names use standard colors. Black has mixing strength 5 (an estimate, not measured), is penalised in recipes, and can be dosed from an eighth of a dab. The `kind` and `strength` columns are unused and keep their defaults.
 - Photo picking is zoom, tap, confirm. Zooming in reads a smaller area.
 
 ## Steps
