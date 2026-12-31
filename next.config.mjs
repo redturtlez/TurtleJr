@@ -9,6 +9,8 @@
 const nextConfig = {
   reactStrictMode: false,
   poweredByHeader: false,
+  // Development only: lets a phone on the home network load the dev server. Update if this computer's IP changes.
+  allowedDevOrigins: ["192.168.0.248"],
   images: {
     // Serve AVIF/WebP to browsers that support them; the optimizer caches results for 30 days.
     formats: ["image/avif", "image/webp"],

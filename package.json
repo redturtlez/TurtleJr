@@ -11,6 +11,7 @@
     "sync:art-gallery": "node scripts/sync-art-gallery.cjs",
     "check:card-creators": "node scripts/card-creator-check.cjs && node scripts/pokemon-card-creator-check.cjs && node scripts/card-sheet-check.cjs && node scripts/card-split-check.cjs",
     "check:finance": "node --experimental-strip-types app/budget/finance.test.ts",
+    "check:color-match": "node --experimental-strip-types app/color-match/colorMatch.test.ts",
     "check:life-dashboard": "node --experimental-strip-types app/health/life-dashboard.test.ts",
     "dev": "next dev",
     "postinstall": "prisma generate",
