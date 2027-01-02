@@ -1,4 +1,4 @@
-/** What a saved paint is. Signed-in shelves live in the database; older ones may still be in the browser. */
+/** What a saved paint is. Shelves live in the database. */
 import { z } from "zod";
 
 export const SHELF_KEY = "turtlejr.color-match.shelf.v1";

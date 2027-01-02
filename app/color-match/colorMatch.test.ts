@@ -199,3 +199,16 @@ test("paints named black or white ignore the lighting, and black is very potent"
 
   assert.deepEqual([0.125, 0.25, 0.5, 1, 1.375, 2.5, 8].map(formatDabs), ["a pinprick (⅛ dab)", "a touch (¼ dab)", "½ dab", "1 dab", "1⅜ dabs", "2½ dabs", "8 dabs"]);
 });
+
+test("a starting paint is part of every suggestion", () => {
+  const shelf = [blue, yellow, red, white];
+  const target = predictMix([blue, red, white], [3, 1, 2]);
+  const fromRed = findRecipes(shelf, target, 3, "red");
+  assert.ok(fromRed.length && fromRed.every((recipe) => recipe.parts.some((item) => item.id === "red")));
+  assert.ok(fromRed[0] && fromRed[0].difference < 1, `difference ${fromRed[0]?.difference}`);
+
+  const [asIs] = findRecipes(shelf, blue.rgb, 3, "blue");
+  assert.deepEqual(asIs?.parts, [{ id: "blue", name: "Blue", dabs: 1 }]);
+  assert.deepEqual(findRecipes(shelf, target, 3, "missing"), []);
+  assert.equal(findRecipes([blue], target, 3, "blue").length, 1);
+});

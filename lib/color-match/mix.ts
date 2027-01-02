@@ -127,8 +127,11 @@ function bestRatio(paints: Prepared[], options: number[][], target: Lab): Candid
   return best!;
 }
 
-/** The best recipes for a target color, at most one per set of paints, best first. */
-export function findRecipes(shelf: Paintlike[], target: Rgb, limit = 3): Recipe[] {
+/**
+ * The best recipes for a target color, at most one per set of paints, best first.
+ * With `startId`, every recipe includes that paint, as the one already on the palette.
+ */
+export function findRecipes(shelf: Paintlike[], target: Rgb, limit = 3, startId?: string): Recipe[] {
   const goal = linearToLab(target.map(toLinear) as Linear);
   const paints = shelf.map((paint) => ({ ...prepare(paint), potent: isBlack(paint) }));
   const known = new Map<string, number[][]>();
@@ -138,12 +141,16 @@ export function findRecipes(shelf: Paintlike[], target: Rgb, limit = 3): Recipe[
     if (!options) known.set(flags.join(), (options = splits(flags, MAX_DABS)));
     return options;
   };
+  const start = paints.find((paint) => paint.id === startId);
+  if (startId !== undefined && !start) return [];
+  const others = paints.filter((paint) => paint !== start);
   const found: Candidate[] = [];
   const usefulness = new Map<string, number>();
 
   for (let count = 1; count <= Math.min(MAX_PAINTS_PER_RECIPE, paints.length); count += 1) {
-    const pool = count < 3 ? paints : [...paints].sort((a, b) => usefulness.get(a.id)! - usefulness.get(b.id)!).slice(0, TRIPLE_POOL);
-    for (const set of combinations(pool, count)) {
+    const pool = count < 3 ? others : [...others].sort((a, b) => (usefulness.get(a.id) ?? Infinity) - (usefulness.get(b.id) ?? Infinity)).slice(0, TRIPLE_POOL);
+    const sets = start ? combinations(pool, count - 1).map((set) => [start, ...set]) : combinations(pool, count);
+    for (const set of sets) {
       const candidate = bestRatio(set, optionsFor(set), goal);
       found.push(candidate);
       for (const paint of set) usefulness.set(paint.id, Math.min(usefulness.get(paint.id) ?? Infinity, candidate.difference));
@@ -161,7 +168,7 @@ export function findRecipes(shelf: Paintlike[], target: Rgb, limit = 3): Recipe[
 }
 
 /** Whether owning plain white or black would bring a poor match noticeably closer. */
-export function helpfulAddition(shelf: Paintlike[], target: Rgb, current: number): "white" | "black" | null {
+export function helpfulAddition(shelf: Paintlike[], target: Rgb, current: number, startId?: string): "white" | "black" | null {
   const extras = [
     { name: "white", rgb: TRUE_WHITE },
     { name: "black", rgb: TRUE_BLACK },
@@ -169,7 +176,7 @@ export function helpfulAddition(shelf: Paintlike[], target: Rgb, current: number
   let helpful: "white" | "black" | null = null;
   let closest = current - 3;
   for (const extra of extras) {
-    const [recipe] = findRecipes([...shelf, { id: `extra-${extra.name}`, name: extra.name, rgb: extra.rgb }], target, 1);
+    const [recipe] = findRecipes([...shelf, { id: `extra-${extra.name}`, name: extra.name, rgb: extra.rgb }], target, 1, startId);
     if (recipe && recipe.difference < closest) {
       helpful = extra.name;
       closest = recipe.difference;

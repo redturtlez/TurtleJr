@@ -106,3 +106,9 @@
   .modes button, .picker { padding: 8px 6px; font-size: 12px; }
 }
 .banner { max-width: 1100px; margin: 0 auto 16px; }
+.start { margin-bottom: 12px; font-size: 13px; }
+.start legend { margin-bottom: 8px; font-weight: 600; }
+.start div { display: flex; flex-wrap: wrap; gap: 6px; }
+.page .start button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.page .start button[aria-pressed=true] { border-color: rgb(var(--accent)); background: rgb(var(--accent) / .16); font-weight: 700; }
+.partsHeading { margin: 8px 0 6px; color: rgb(var(--text) / .65); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
